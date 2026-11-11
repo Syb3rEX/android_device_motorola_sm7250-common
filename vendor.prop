@@ -217,6 +217,7 @@ persist.vendor.radio.snapshot_enabled=1
 persist.vendor.radio.aosp_usr_pref_sel=true
 persist.vendor.radio.flexmap_type=none
 persist.vendor.radio.enable_temp_dds=true
+persist.vendor.ssr.restart_level=ALL_ENABLE
 
 # SurfaceFlinger
 ro.surface_flinger.has_wide_color_display=true
