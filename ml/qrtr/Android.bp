@@ -1,0 +1,51 @@
+cc_library {
+    name: "libqrtr-linux-msm",
+    vendor: true,
+    srcs: [
+        "lib/logging.c",
+        "lib/qmi.c",
+        "lib/qrtr.c",
+    ],
+    cflags: [
+        "-Wno-error",
+        "-fPIC",
+    ],
+    export_include_dirs: [
+        "include",
+        "lib",
+    ],
+    local_include_dirs: [
+        "include",
+        "src",
+    ],
+}
+
+cc_binary {
+    name: "linux-msm-qrtr-cfg",
+    vendor: true,
+    srcs: [
+        "lib/logging.c",
+        "src/addr.c",
+        "src/cfg.c",
+    ],
+    cflags: ["-Wno-error"],
+    local_include_dirs: [
+        "include",
+        "lib",
+    ],
+}
+
+cc_binary {
+    name: "linux-msm-qrtr-lookup",
+    stem: "qrtr-lookup",
+    vendor: true,
+    srcs: [
+        "lib/logging.c",
+        "src/lookup.c",
+    ],
+    cflags: ["-Wno-error"],
+    local_include_dirs: [
+        "include",
+        "lib",
+    ],
+}

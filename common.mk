@@ -127,7 +127,8 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/ml/firmware/qcom/a650_sqe.fw:$(TARGET_COPY_OUT_VENDOR)/firmware/qcom/a650_sqe.fw
 
 PRODUCT_PACKAGES += \
-    vendor_firmware_mnt_mountpoint
+    vendor_firmware_mnt_mountpoint \
+    vendor_fsg_mountpoint
 
 # Health
 PRODUCT_PACKAGES += \
@@ -166,7 +167,27 @@ PRODUCT_ENFORCE_RRO_TARGETS := *
 # Partitions
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
 
+# Modem: EFS and file services from linux-msm (ml/qrtr, ml/rmtfs, ml/tqftpserv)
+PRODUCT_PACKAGES += \
+    linux-msm-qrtr-cfg \
+    linux-msm-qrtr-lookup \
+    rmtfs \
+    tqftpserv
+
+# Radio: Qualcomm RIL (vendor blobs, QMI over QRTR)
+PRODUCT_PACKAGES += \
+    libqsap_sdk \
+    qcrild
+
+PRODUCT_COPY_FILES += \
+    vendor/motorola/sm7250-common/proprietary/vendor/etc/init/qcrild.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/qcrild.rc \
+    $(call find-copy-subdir-files,*,vendor/motorola/sm7250-common/proprietary/vendor/radio/qcril_database,$(TARGET_COPY_OUT_VENDOR)/radio/qcril_database) \
+    frameworks/native/data/etc/android.hardware.telephony.gsm.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.gsm.xml \
+    frameworks/native/data/etc/android.hardware.telephony.cdma.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.cdma.xml
+
 # Soong namespaces
 PRODUCT_SOONG_NAMESPACES += \
     $(LOCAL_PATH) \
+    hardware/motorola \
+    vendor/motorola/sm7250-common \
     hardware/qcom-caf/bootctrl

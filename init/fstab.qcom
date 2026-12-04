@@ -14,6 +14,7 @@ product                                  /product             ext4    ro        
 /dev/block/by-name/metadata              /metadata            ext4    noatime,nosuid,nodev,discard,data=journal,commit=1   wait,formattable,first_stage_mount,check,metadata_csum
 /dev/block/by-name/userdata              /data                f2fs    noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,fsync_mode=nobarrier,inlinecrypt latemount,wait,check,formattable,fileencryption=aes-256-xts:aes-256-cts:v2,quota,reservedsize=512M,checkpoint=fs
 /dev/block/by-name/modem                 /vendor/firmware_mnt ext4    ro,nosuid,nodev,context=u:object_r:vendor_file:s0  wait,slotselect
+/dev/block/by-name/fsg                   /vendor/fsg          ext4    ro,nosuid,nodev,context=u:object_r:vendor_file:s0  wait,slotselect
 /dev/block/by-name/persist               /mnt/vendor/persist  ext4    ro,noatime,nosuid,nodev                              wait,nofail
 /devices/platform/soc@0/8804000.mmc/mmc_host*  auto           auto    defaults                                             wait,voldmanaged=sdcard1:auto
 /devices/platform/soc@0/a600000.usb/xhci-hcd.*.auto*  /storage/usbotg  vfat  nosuid,nodev                                  wait,voldmanaged=usbotg:auto

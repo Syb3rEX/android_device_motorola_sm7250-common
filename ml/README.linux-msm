@@ -1,0 +1,16 @@
+qrtr, rmtfs and tqftpserv are unmodified copies of the linux-msm projects
+(BSD-3-Clause, see each LICENSE), built with their own Android.bp. The library is libqrtr-linux-msm and
+qrtr-cfg is linux-msm-qrtr-cfg (qrtr-lookup keeps its file name), so they
+don't clash with the vendor blob libqrtr and qrtr-cfg:
+
+  https://github.com/linux-msm/qrtr       29e36ae164389580a0f8ea7a7fdb728140ae978d
+  https://github.com/linux-msm/rmtfs      b30a3eb38f9af283f18dbd3c7755653efc52c094
+  https://github.com/linux-msm/tqftpserv  eb4b9a04ff92d2753ededf32cc3b6ed287f6e29b
+
+rmtfs serves the modem's EFS partitions and starts the modem; tqftpserv
+serves its configuration files from /vendor/firmware and
+/data/vendor/tmp/tqftpserv.
+
+Local change: tqftpserv also maps /readonly/vendor/fsg/ to /vendor/fsg/ (the
+mounted fsg partition with the carrier MBNs), as the stock tftp_server does.
+Upstream: https://github.com/linux-msm/tqftpserv/issues/25

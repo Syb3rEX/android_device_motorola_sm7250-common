@@ -39,6 +39,13 @@ on init
 
 on fs
     mount_all --early
+    # The remote processors (ADSP, CDSP, modem) load their firmware from the
+    # modem partition as soon as they probe, so start them only once it is
+    # mounted. The PD mapper and QRTR serve their QMI protocol domains. IPA
+    # (its GSI firmware is on the modem partition too) has to be up before the
+    # modem attaches: the modem crashes when it sets up its data bearer
+    # without it.
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules qrtr-smd qcom_pd_mapper qcom_q6v5_pas rmtfs_mem ipa rmnet
 
 on late-fs
     mount_all --late
@@ -47,14 +54,59 @@ on post-fs-data
     # Bring-up: allow `adb root` without the Settings switch (no display yet)
     mkdir /data/adbroot 0700 root root encryption=Require
     write /data/adbroot/enabled 1
+    # Modem file service: the modem's read-write files (stock: persist
+    # rfs/msm/mpss) are served from a copy on /data while /persist stays
+    # read only; tqftpserv's read-write directory points at it
+    mkdir /data/vendor/rfs 0770 root system
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/sh -c "[ -d /data/vendor/rfs/mpss ] || cp -a /mnt/vendor/persist/rfs/msm/mpss /data/vendor/rfs/mpss"
+    mkdir /data/vendor/tmp 0771 root system
+    symlink /data/vendor/rfs/mpss /data/vendor/tmp/tqftpserv
+    start vendor.tqftpserv
+    # Radio: qcrild's state files (regular tree: init.qcom.rc)
+    mkdir /data/vendor/radio 0770 system radio
+    mkdir /data/vendor/modem_config 0570 radio root
+    # rmtfs serves the EFS partitions and boots the modem
+    wait /dev/qcom_rmtfs_mem1
+    start vendor.rmtfs
 
 on boot
     swapon_all
+
+    # Bring-up: init.rc turns the hung task detector off; a task blocked for
+    # 2 minutes panics instead, so a hang reboots (warm) with its stacks in
+    # pstore
+    write /proc/sys/kernel/hung_task_timeout_secs 120
+    write /proc/sys/kernel/hung_task_panic 1
+
+# Radio: the stock Qualcomm RIL. Started earlier, qcrild comes up before the
+# modem is ready and never brings up VoLTE (finding from moto-sdm660,
+# sdm660-common c9b81f5de); start it once boot has completed.
+on property:sys.boot_completed=1
+    start vendor.qcrild
+
+on property:sys.boot_completed=1 && property:persist.radio.multisim.config=dsds
+    start vendor.qcrild2
 
 service selinux_ml_test /system/bin/selinux_ml_test
     user root
     group root
     seclabel u:r:init:s0
     oneshot
+    disabled
+    stdio_to_kmsg
+
+# Modem storage and file services (ml/rmtfs, ml/tqftpserv). rmtfs serves the
+# EFS partitions and starts the modem (-s); verbose during bring-up.
+service vendor.rmtfs /vendor/bin/rmtfs -o /dev/block/by-name -P -s -v
+    class core
+    user root
+    group root system
+    disabled
+    stdio_to_kmsg
+
+service vendor.tqftpserv /vendor/bin/tqftpserv
+    class core
+    user root
+    group root system
     disabled
     stdio_to_kmsg
