@@ -1,0 +1,4 @@
+qcom/a650_sqe.fw and qcom/a650_gmu.bin are from linux-firmware
+(git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git,
+qcom/; see LICENSE.qcom and NOTICE.qcom). The stock SQE (version 91) is
+too old for the mainline msm driver, which needs at least 95.

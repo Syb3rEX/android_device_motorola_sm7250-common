@@ -71,6 +71,3 @@ ro.telephony.handle_audio_direction_changes_between_call_state_changes=false
 # WiFi
 config.disable_rtt=true
 
-# WFD
-persist.debug.wfd.enable=1
-persist.sys.wfd.virtual=0

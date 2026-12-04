@@ -1,0 +1,60 @@
+# lineage-24.0-ml: init for SM7250 on a mainline kernel.
+
+on early-init
+    # Bring-up: does libselinux agree with the kernel in the real boot?
+    start selinux_ml_test
+    # Mainline drivers load firmware directly; ueventd's fallback is off
+    write /sys/module/firmware_class/parameters/path /vendor/firmware
+    # Android does not load modules by device match; load the listed ones
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe --all=/vendor_dlkm/lib/modules/modules.load -d /vendor_dlkm/lib/modules
+
+on init
+    # Bring-up: save the previous boot's pstore on /metadata. Reading it from
+    # fastboot needs a reboot that clears RAM; `fastboot continue` keeps it.
+    mkdir /metadata/ml-pstore 0700 root root
+    copy /sys/fs/pstore/console-ramoops-0 /metadata/ml-pstore/console-ramoops-0
+    copy /sys/fs/pstore/pmsg-ramoops-0 /metadata/ml-pstore/pmsg-ramoops-0
+
+    # USB gadget: AOSP's init.usb.configfs.rc wires it up for adb
+    mount configfs none /config
+    mkdir /config/usb_gadget/g1 0770 shell shell
+    write /config/usb_gadget/g1/idVendor 0x18D1
+    write /config/usb_gadget/g1/idProduct 0x4EE7
+    write /config/usb_gadget/g1/bcdUSB 0x0200
+    mkdir /config/usb_gadget/g1/strings/0x409 0770 shell shell
+    write /config/usb_gadget/g1/strings/0x409/serialnumber ${ro.serialno}
+    write /config/usb_gadget/g1/strings/0x409/manufacturer ${ro.product.manufacturer}
+    write /config/usb_gadget/g1/strings/0x409/product ${ro.product.model}
+    mkdir /config/usb_gadget/g1/functions/ffs.adb
+    mkdir /config/usb_gadget/g1/configs/b.1 0770 shell shell
+    mkdir /config/usb_gadget/g1/configs/b.1/strings/0x409 0770 shell shell
+    write /config/usb_gadget/g1/configs/b.1/MaxPower 500
+    mkdir /dev/usb-ffs 0770 shell shell
+    mkdir /dev/usb-ffs/adb 0770 shell shell
+    mount functionfs adb /dev/usb-ffs/adb uid=2000,gid=2000
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller ${ro.boot.usbcontroller}
+    # Bring-up: adb as early as possible (adbd starts once its APEX is active)
+    setprop sys.usb.config adb
+
+on fs
+    mount_all --early
+
+on late-fs
+    mount_all --late
+
+on post-fs-data
+    # Bring-up: allow `adb root` without the Settings switch (no display yet)
+    mkdir /data/adbroot 0700 root root encryption=Require
+    write /data/adbroot/enabled 1
+
+on boot
+    swapon_all
+
+service selinux_ml_test /system/bin/selinux_ml_test
+    user root
+    group root
+    seclabel u:r:init:s0
+    oneshot
+    disabled
+    stdio_to_kmsg
