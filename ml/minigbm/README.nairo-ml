@@ -1,0 +1,5 @@
+Copy of external/minigbm for the lineage-24.0-ml (mainline kernel)
+bring-up, made by 1Claude/nairo-mainline/make-minigbm-copy.py:
+modules renamed with the nairoml_ prefix, allocator and mapper suffix
+'nairoml', simpledrm added as a dumb-buffer backend, and DRM master given
+up after opening a card node so the composer can modeset.
