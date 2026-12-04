@@ -1,0 +1,33 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// turnip (Mesa freedreno Vulkan, msm KMD) for the Adreno 620, built from
+// upstream Mesa with build-turnip.sh; AOSP's external/mesa3d does not build it
+cc_prebuilt_library_shared {
+    name: "vulkan.freedreno",
+    vendor: true,
+    relative_install_path: "hw",
+    compile_multilib: "both",
+    target: {
+        android_arm: {
+            srcs: ["lib/vulkan.freedreno.so"],
+        },
+        android_arm64: {
+            srcs: ["lib64/vulkan.freedreno.so"],
+        },
+    },
+    shared_libs: [
+        "libdrm",
+        "libhardware",
+        "liblog",
+        "libnativewindow",
+        "libsync",
+        "libz",
+    ],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}

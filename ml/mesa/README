@@ -1,0 +1,11 @@
+vulkan.freedreno.so (lib, lib64): turnip from upstream Mesa main, built by
+build-turnip.sh with the Android NDK (android-stub, libdrm subproject,
+static NDK libc++).
+
+Mesa: https://gitlab.freedesktop.org/mesa/mesa.git main at
+  93a83a6c5208c51335030da425698168f82f0e4c (2026-12-04)
+The tree's external/mesa3d snapshot is too old: its turnip cannot bind the
+swapchain images the Android 17 loader creates deferred.
+
+Buffer layouts come from minigbm's gralloc0 module (Mesa's CrOS u_gralloc
+backend, ro.hardware.gralloc=nairoml).
