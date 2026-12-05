@@ -1,0 +1,21 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// AOSP's supplicant configuration template, without the vendor-specific
+// settings of the Qualcomm (qcwcn) one
+prebuilt_etc {
+    name: "wpa_supplicant.conf.ml",
+    src: ":wpa_supplicant_conf_gen",
+    filename: "wpa_supplicant.conf",
+    sub_dir: "wifi",
+    vendor: true,
+}
+
+// wlan0's factory MAC from the kernel command line (init.ml.rc)
+sh_binary {
+    name: "set_wlan_mac.sh",
+    src: "set_wlan_mac.sh",
+    vendor: true,
+}

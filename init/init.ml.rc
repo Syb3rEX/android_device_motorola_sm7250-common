@@ -49,8 +49,16 @@ on fs
 
 on late-fs
     mount_all --late
+    # Wi-Fi (WCN3990, firmware in the modem): after post-fs, where the device
+    # picks its board data (/mnt/vendor/wlan/board-2.bin)
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules ath10k_snoc
+    start vendor.wlan_mac
 
 on post-fs-data
+    # wpa_supplicant's configuration and control sockets
+    mkdir /data/vendor/wifi 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
     # Bring-up: allow `adb root` without the Settings switch (no display yet)
     mkdir /data/adbroot 0700 root root encryption=Require
     write /data/adbroot/enabled 1
@@ -110,3 +118,11 @@ service vendor.tqftpserv /vendor/bin/tqftpserv
     group root system
     disabled
     stdio_to_kmsg
+
+# wlan0's factory MAC from the bootloader (ml/wifi/set_wlan_mac.sh)
+service vendor.wlan_mac /vendor/bin/set_wlan_mac.sh
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot

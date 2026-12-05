@@ -155,6 +155,23 @@ PRODUCT_PACKAGES += \
     vendor_firmware_mnt_mountpoint \
     vendor_fsg_mountpoint
 
+# Wi-Fi: WCN3990 on mainline ath10k_snoc. No vendor HAL (the framework drives
+# wlan0 through wificond and wpa_supplicant): the Qualcomm HAL and supplicant
+# library speak qcacld's vendor commands. WLAN firmware and board data come
+# from the modem partition and the device.
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/ml/firmware/ath10k/WCN3990/hw1.0/firmware-5.bin:$(TARGET_COPY_OUT_VENDOR)/firmware/ath10k/WCN3990/hw1.0/firmware-5.bin \
+    external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db \
+    external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db.p7s \
+    frameworks/native/data/etc/android.hardware.wifi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.xml \
+    frameworks/native/data/etc/android.hardware.wifi.direct.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.direct.xml
+
+PRODUCT_PACKAGES += \
+    hostapd \
+    set_wlan_mac.sh \
+    wpa_supplicant \
+    wpa_supplicant.conf.ml
+
 # Health
 PRODUCT_PACKAGES += \
     android.hardware.health-service.example \
