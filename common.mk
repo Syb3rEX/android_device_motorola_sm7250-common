@@ -250,10 +250,13 @@ PRODUCT_PACKAGES += \
     rmtfs \
     tqftpserv
 
-# Radio: Qualcomm RIL (vendor blobs, QMI over QRTR)
+# Radio: Qualcomm RIL (vendor blobs, QMI over QRTR). libmotext_inf forks
+# qmi_motext_hook from qcrild; if the exec fails the child carries on as a
+# second qcrild and aborts on the parent's binder.
 PRODUCT_PACKAGES += \
     libqsap_sdk \
-    qcrild
+    qcrild \
+    qmi_motext_hook
 
 PRODUCT_COPY_FILES += \
     vendor/motorola/sm7250-common/proprietary/vendor/etc/init/qcrild.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/qcrild.rc \
