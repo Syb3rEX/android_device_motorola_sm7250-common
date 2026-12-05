@@ -1,0 +1,13 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// Bluetooth patch and NVM (crbtfw32.tlv, crnv32.bin, crnv32u.bin) as
+// flashed on the bluetooth partition; btqca picks the NVM by SoC id
+install_symlink {
+    name: "firmware_qca_symlink",
+    vendor: true,
+    installed_location: "firmware/qca",
+    symlink_target: "/vendor/bt_firmware/image",
+}

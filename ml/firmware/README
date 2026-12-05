@@ -7,3 +7,6 @@ ath10k/WCN3990/hw1.0/firmware-5.bin is from linux-firmware 20261124
 (ath10k/; see LICENSE.QualcommAtheros_ath10k). It only describes the WLAN
 firmware's interface to ath10k: the firmware itself (wlanmdsp.mbn) and the
 board data stay Motorola's, from the modem partition.
+
+qca/ (Bluetooth patch and NVM) is a link to the bluetooth partition, mounted
+at /vendor/bt_firmware: Motorola's files as flashed on each unit.

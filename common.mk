@@ -155,6 +155,39 @@ PRODUCT_PACKAGES += \
     vendor_firmware_mnt_mountpoint \
     vendor_fsg_mountpoint
 
+# Bluetooth: WCN399x on mainline hci_qca, driven by the AIDL default HAL over
+# the HCI user channel. Patch and NVM come from the bluetooth partition
+# (/vendor/firmware/qca), the address from the bootloader (bt_bdaddr).
+PRODUCT_PACKAGES += \
+    android.hardware.bluetooth-service.default \
+    bt_bdaddr \
+    firmware_qca_symlink \
+    vendor_bt_firmware_mountpoint
+
+# Profiles as on stock (vendor.prop, not built for ml). A2DP is encoded on the
+# CPU through the audio HAL's bluetooth module: no DSP offload on mainline.
+PRODUCT_VENDOR_PROPERTIES += \
+    bluetooth.device.class_of_device=90,2,12 \
+    bluetooth.hardware.power.idle_cur_ma=6 \
+    bluetooth.hardware.power.operating_voltage_mv=3300 \
+    bluetooth.hardware.power.rx_cur_ma=9 \
+    bluetooth.hardware.power.tx_cur_ma=7 \
+    bluetooth.profile.a2dp.source.enabled=true \
+    bluetooth.profile.asha.central.enabled=true \
+    bluetooth.profile.avrcp.target.enabled=true \
+    bluetooth.profile.bas.client.enabled=true \
+    bluetooth.profile.gatt.enabled=true \
+    bluetooth.profile.hfp.ag.enabled=true \
+    bluetooth.profile.hid.device.enabled=true \
+    bluetooth.profile.hid.host.enabled=true \
+    bluetooth.profile.map.server.enabled=true \
+    bluetooth.profile.opp.enabled=true \
+    bluetooth.profile.pan.nap.enabled=true \
+    bluetooth.profile.pan.panu.enabled=true \
+    bluetooth.profile.pbap.server.enabled=true \
+    bluetooth.profile.sap.server.enabled=true \
+    persist.bluetooth.a2dp_offload.disabled=true
+
 # Wi-Fi: WCN3990 on mainline ath10k_snoc. No vendor HAL (the framework drives
 # wlan0 through wificond and wpa_supplicant): the Qualcomm HAL and supplicant
 # library speak qcacld's vendor commands. WLAN firmware and board data come

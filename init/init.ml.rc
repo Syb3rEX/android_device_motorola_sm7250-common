@@ -59,6 +59,11 @@ on late-fs
     # picks its board data (/mnt/vendor/wlan/board-2.bin)
     exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules ath10k_snoc
     start vendor.wlan_mac
+    # Bluetooth (WCN399x): hci_qca sets the controller up at probe, so only
+    # once the bluetooth partition with its patch and NVM is mounted; then
+    # hand it the factory address
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules hci_uart
+    start vendor.bt_bdaddr
 
 on post-fs-data
     # wpa_supplicant's configuration and control sockets
@@ -108,6 +113,13 @@ on property:ro.vendor.hw.dualsim=true
 
 on property:ro.vendor.hw.dualsim=false
     setprop persist.radio.multisim.config ""
+
+service vendor.bt_bdaddr /vendor/bin/bt_bdaddr
+    user bluetooth
+    group bluetooth
+    capabilities NET_ADMIN
+    oneshot
+    disabled
 
 service vendor.oem-hw-sh /vendor/bin/init.oem.hw.sh
     class core
