@@ -1,0 +1,14 @@
+mixer_paths.xml for the mainline kernel
+
+The device's mixer_paths.xml is generated from the stock one:
+
+1. Build mixerdump.c against libtinyalsa and run it on the device; it prints
+   the controls of card 0 as TSV (mixerdump > ctl.tsv).
+2. convert-mixer-paths.py <stock vendor/etc/mixer_paths.xml> ctl.tsv \
+       mixer_paths.xml report.txt
+
+The converter renames downstream controls to their mainline names, checks
+every control and value against the TSV (unknown ones stay as comments),
+adds the WCD938x SoundWire port switches, maps capture to the card's only
+front end/back end (MultiMedia2, TX_CODEC_DMA_TX_3) and numbers decimators
+from DEC0 (mainline does not pass the TX macro channel mask to the AFE).

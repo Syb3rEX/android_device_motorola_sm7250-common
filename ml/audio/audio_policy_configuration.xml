@@ -3,9 +3,9 @@
     SPDX-FileCopyrightText: The LineageOS Project
     SPDX-License-Identifier: Apache-2.0
 
-    lineage-24.0-ml: AOSP's generic configuration plus bluetooth, the
-    modules the example AIDL HAL (com.android.hardware.audio) declares in
-    VINTF; audioserver waits for each declared IModule instance.
+    lineage-24.0-ml: the modules android.hardware.audio.service-aidl.sm7250ml
+    declares in VINTF (primary, r_submix, bluetooth); audioserver waits for
+    each declared IModule instance. The primary module is our own file.
 -->
 <audioPolicyConfiguration version="1.0" xmlns:xi="http://www.w3.org/2001/XInclude">
     <globalConfiguration speaker_drc_enabled="false"/>
