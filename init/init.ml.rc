@@ -7,6 +7,12 @@ on early-init
     write /sys/module/firmware_class/parameters/path /vendor/firmware
     # Android does not load modules by device match; load the listed ones
     exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe --all=/vendor_dlkm/lib/modules/modules.load -d /vendor_dlkm/lib/modules
+    # Factory tags (utags driver): load /proc/config and /proc/hw, then set
+    # ro.vendor.hw.* from the hw tags marked for it, as stock does. Without
+    # vhw.xml the script only reads them.
+    write /proc/config/reload 1
+    write /proc/hw/reload 1
+    exec_start vendor.oem-hw-sh
 
 on init
     # Bring-up: save the previous boot's pstore on /metadata. Reading it from
@@ -94,6 +100,20 @@ on property:sys.boot_completed=1
 
 on property:sys.boot_completed=1 && property:persist.radio.multisim.config=dsds
     start vendor.qcrild2
+
+# Single or dual SIM from the hw tags, as stock init.mmi.rc
+on property:ro.vendor.hw.dualsim=true
+    setprop persist.radio.multisim.config dsds
+    setprop ro.telephony.sim_slots.count 2
+
+on property:ro.vendor.hw.dualsim=false
+    setprop persist.radio.multisim.config ""
+
+service vendor.oem-hw-sh /vendor/bin/init.oem.hw.sh
+    class core
+    user root
+    oneshot
+    disabled
 
 service selinux_ml_test /system/bin/selinux_ml_test
     user root

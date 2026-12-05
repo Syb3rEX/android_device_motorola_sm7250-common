@@ -190,6 +190,7 @@ PRODUCT_PACKAGES += \
     fstab.qcom \
     fstab.qcom.ramdisk \
     init.ml.rc \
+    init.oem.hw.sh \
     ueventd.qcom.rc
 
 # Kernel
