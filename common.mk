@@ -122,6 +122,11 @@ PRODUCT_PACKAGES += \
     vulkan.lvp \
     vulkan.pastel
 
+# Natural colours by default: with the saturation matrix, drm_hwcomposer's DRM
+# CTM and the GPU apply it differently (tint changes on touch)
+PRODUCT_VENDOR_PROPERTIES += \
+    persist.sys.sf.native_mode=0
+
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hardware.egl=angle \
     ro.hardware.gralloc=nairoml \
