@@ -1,0 +1,3 @@
+# minigbm and mesa read these in every process that maps buffers or renders
+vendor.minigbm.debug    u:object_r:vendor_graphics_debug_prop:s0 exact bool
+vendor.mesa.            u:object_r:vendor_graphics_debug_prop:s0 prefix string

@@ -1,0 +1,17 @@
+# linux-msm tqftpserv: the modem's file requests over QRTR (dragonboard
+# tqftpserv.te); read-write files live in /data/vendor/rfs, read-only ones on
+# the fsg and modem partitions
+type tqftpserv, domain;
+type tqftpserv_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(tqftpserv)
+
+allow tqftpserv self:qipcrtr_socket { connect create getattr read setopt write };
+r_dir_file(tqftpserv, sysfs_remoteproc)
+allow tqftpserv sysfs_firmware_class_path:file r_file_perms;
+# Bring-up: stdio_to_kmsg
+userdebug_or_eng(`allow tqftpserv kmsg_debug_device:chr_file { getattr ioctl w_file_perms };')
+allow tqftpserv tqftpserv_vendor_data_file:dir create_dir_perms;
+allow tqftpserv tqftpserv_vendor_data_file:file create_file_perms;
+allow tqftpserv tqftpserv_vendor_data_file:lnk_file r_file_perms;
+r_dir_file(tqftpserv, firmware_file)
+r_dir_file(tqftpserv, fsg_file)

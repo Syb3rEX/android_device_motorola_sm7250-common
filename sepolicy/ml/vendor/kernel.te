@@ -1,0 +1,13 @@
+# Firmware the mainline drivers load themselves (firmware_class.path)
+allow kernel { bt_firmware_file firmware_file vendor_firmware_file }:file r_file_perms;
+allow kernel { bt_firmware_file firmware_file vendor_firmware_file }:dir r_dir_perms;
+allow kernel { bt_firmware_file firmware_file vendor_firmware_file }:system firmware_load;
+
+# devtmpfs (kdevtmpfs), as on AOSP dragonboard. Its block nodes may not be
+# created on device (neverallow) and nothing uses them: ueventd makes /dev.
+allow kernel device:dir { add_name create remove_name rmdir search write };
+allow kernel device:chr_file { create getattr setattr unlink };
+dontaudit kernel device:blk_file { create setattr unlink };
+
+# Module init looks keys up in modprobe's keyring
+allow kernel vendor_modprobe:key search;

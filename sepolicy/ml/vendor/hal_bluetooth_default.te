@@ -1,0 +1,2 @@
+# Blocks and unblocks the controller (net_bluetooth_mgmt.cpp)
+allow hal_bluetooth_default rfkill_device:chr_file rw_file_perms;

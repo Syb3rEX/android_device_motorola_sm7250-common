@@ -117,6 +117,7 @@ PRODUCT_PACKAGES += \
     android.hardware.composer.hwc3-service.drm \
     android.hardware.graphics.allocator-service.nairoml \
     gralloc.nairoml \
+    init.ml.dri.sh \
     mapper.nairoml \
     vulkan.freedreno \
     vulkan.lvp \
@@ -210,10 +211,6 @@ PRODUCT_PACKAGES += \
     android.hardware.health-service.example \
     android.hardware.health-service.example_recovery
 
-# Bring-up: libselinux vs kernel check, run from init.ml.rc
-PRODUCT_PACKAGES += \
-    selinux_ml_test
-
 # Power: example HAL until a real one; system_server needs an IPower
 PRODUCT_PACKAGES += \
     android.hardware.power-service.example
@@ -245,6 +242,7 @@ PRODUCT_USE_DYNAMIC_PARTITIONS := true
 
 # Modem: EFS and file services from linux-msm (ml/qrtr, ml/rmtfs, ml/tqftpserv)
 PRODUCT_PACKAGES += \
+    init.ml.rfs.sh \
     linux-msm-qrtr-cfg \
     linux-msm-qrtr-lookup \
     rmtfs \

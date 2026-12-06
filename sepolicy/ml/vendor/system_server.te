@@ -1,0 +1,2 @@
+# No vendor Wi-Fi HAL: wifi.interface is never set, the lookup falls back
+dontaudit system_server wifi_hal_prop:file r_file_perms;

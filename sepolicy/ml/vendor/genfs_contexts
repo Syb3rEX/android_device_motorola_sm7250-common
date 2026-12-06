@@ -1,0 +1,37 @@
+# Remoteprocs (rmtfs and tqftpserv look them up by modalias and name)
+genfscon sysfs /class/remoteproc                                            u:object_r:sysfs_remoteproc:s0
+genfscon sysfs /devices/platform/soc@0/3000000.remoteproc                   u:object_r:sysfs_remoteproc:s0
+genfscon sysfs /devices/platform/soc@0/4080000.remoteproc                   u:object_r:sysfs_remoteproc:s0
+genfscon sysfs /devices/platform/soc@0/8300000.remoteproc                   u:object_r:sysfs_remoteproc:s0
+genfscon sysfs /devices/platform/f1500000.rmtfs/rmtfs                       u:object_r:sysfs_rmtfs:s0
+genfscon sysfs /module/firmware_class/parameters/path                       u:object_r:sysfs_firmware_class_path:s0
+
+# Block devices (init, fsck)
+genfscon sysfs /devices/platform/soc@0/1d84000.ufshc/host0                  u:object_r:sysfs_devices_block:s0
+
+# Display and GPU (libdrm reads their uevent)
+genfscon sysfs /devices/platform/soc@0/ae00000.display-subsystem           u:object_r:sysfs_gpu:s0
+genfscon sysfs /devices/platform/soc@0/3d00000.gpu                         u:object_r:sysfs_gpu:s0
+
+# Battery and charger (health HAL)
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:charger@1000/power_supply     u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:fuel-gauge@4800/power_supply  u:object_r:sysfs_batteryinfo:s0
+
+# Network interfaces
+genfscon sysfs /devices/platform/soc@0/18800000.wifi/net                    u:object_r:sysfs_net:s0
+genfscon sysfs /devices/platform/soc@0/1e40000.ipa/net                      u:object_r:sysfs_net:s0
+
+# Wakeup sources (system_suspend)
+genfscon sysfs /devices/platform/gpio-keys/wakeup                           u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/18800000.wifi/wakeup                 u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/3000000.remoteproc/wakeup            u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/4080000.remoteproc/wakeup            u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/8300000.remoteproc/wakeup            u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/a600000.usb/wakeup                   u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/c263000.thermal-sensor/wakeup        u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/c265000.thermal-sensor/wakeup        u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-00/c440000.spmi:pmic@0:pon@800/c440000.spmi:pmic@0:pon@800:pwrkey/wakeup  u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:charger@1000/wakeup     u:object_r:sysfs_wakeup:s0
+# (prefixes: the numbered wakeupN directories below the power supplies)
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:charger@1000/power_supply/pm8150b-charger/wakeup  u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc@0/c440000.spmi/spmi-0/0-02/c440000.spmi:pmic@2:fuel-gauge@4800/power_supply/qcom-qg/wakeup     u:object_r:sysfs_wakeup:s0

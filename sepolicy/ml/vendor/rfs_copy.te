@@ -1,0 +1,11 @@
+# init.ml.rfs.sh: copies the modem's read-write files from /persist to /data
+type rfs_copy, domain;
+type rfs_copy_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(rfs_copy)
+
+allow rfs_copy vendor_shell_exec:file rx_file_perms;
+allow rfs_copy vendor_toolbox_exec:file rx_file_perms;
+allow rfs_copy self:capability { chown fowner fsetid };
+r_dir_file(rfs_copy, vendor_persist_rfs_file)
+allow rfs_copy tqftpserv_vendor_data_file:dir create_dir_perms;
+allow rfs_copy tqftpserv_vendor_data_file:file create_file_perms;

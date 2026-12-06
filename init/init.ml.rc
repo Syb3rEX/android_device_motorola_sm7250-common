@@ -1,12 +1,12 @@
 # lineage-24.0-ml: init for SM7250 on a mainline kernel.
 
 on early-init
-    # Bring-up: does libselinux agree with the kernel in the real boot?
-    start selinux_ml_test
     # Mainline drivers load firmware directly; ueventd's fallback is off
     write /sys/module/firmware_class/parameters/path /vendor/firmware
     # Android does not load modules by device match; load the listed ones
     exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe --all=/vendor_dlkm/lib/modules/modules.load -d /vendor_dlkm/lib/modules
+    # GPU render node label (ml/gpu/init.ml.dri.sh), before anything opens it
+    exec_start vendor.dri_relabel
     # Factory tags (utags driver): load /proc/config and /proc/hw, then set
     # ro.vendor.hw.* from the hw tags marked for it, as stock does. Without
     # vhw.xml the script only reads them.
@@ -70,16 +70,16 @@ on post-fs-data
     mkdir /data/vendor/wifi 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
-    # Bring-up: allow `adb root` without the Settings switch (no display yet)
-    mkdir /data/adbroot 0700 root root encryption=Require
-    write /data/adbroot/enabled 1
     # Modem file service: the modem's read-write files (stock: persist
     # rfs/msm/mpss) are served from a copy on /data while /persist stays
     # read only; tqftpserv's read-write directory points at it
     mkdir /data/vendor/rfs 0770 root system
-    exec u:r:vendor_modprobe:s0 -- /vendor/bin/sh -c "[ -d /data/vendor/rfs/mpss ] || cp -a /mnt/vendor/persist/rfs/msm/mpss /data/vendor/rfs/mpss"
+    exec_start vendor.rfs_copy
     mkdir /data/vendor/tmp 0771 root system
     symlink /data/vendor/rfs/mpss /data/vendor/tmp/tqftpserv
+    # Earlier boots and the copy left other labels
+    restorecon_recursive /data/vendor/rfs
+    restorecon_recursive /data/vendor/tmp
     start vendor.tqftpserv
     # Radio: qcrild's state files (regular tree: init.qcom.rc)
     mkdir /data/vendor/radio 0770 system radio
@@ -114,6 +114,18 @@ on property:ro.vendor.hw.dualsim=true
 on property:ro.vendor.hw.dualsim=false
     setprop persist.radio.multisim.config ""
 
+service vendor.dri_relabel /vendor/bin/init.ml.dri.sh
+    user root
+    group root
+    oneshot
+    disabled
+
+service vendor.rfs_copy /vendor/bin/init.ml.rfs.sh
+    user root
+    group root system
+    oneshot
+    disabled
+
 service vendor.bt_bdaddr /vendor/bin/bt_bdaddr
     user bluetooth
     group bluetooth
@@ -127,14 +139,6 @@ service vendor.oem-hw-sh /vendor/bin/init.oem.hw.sh
     oneshot
     disabled
 
-service selinux_ml_test /system/bin/selinux_ml_test
-    user root
-    group root
-    seclabel u:r:init:s0
-    oneshot
-    disabled
-    stdio_to_kmsg
-
 # Modem storage and file services (ml/rmtfs, ml/tqftpserv). rmtfs serves the
 # EFS partitions and starts the modem (-s); verbose during bring-up.
 service vendor.rmtfs /vendor/bin/rmtfs -o /dev/block/by-name -P -s -v
@@ -146,8 +150,8 @@ service vendor.rmtfs /vendor/bin/rmtfs -o /dev/block/by-name -P -s -v
 
 service vendor.tqftpserv /vendor/bin/tqftpserv
     class core
-    user root
-    group root system
+    user vendor_rfs
+    group vendor_rfs system
     disabled
     stdio_to_kmsg
 

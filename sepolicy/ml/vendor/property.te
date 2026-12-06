@@ -1,0 +1,2 @@
+# Debug options of the graphics stack, read in every process that renders
+vendor_public_prop(vendor_graphics_debug_prop)

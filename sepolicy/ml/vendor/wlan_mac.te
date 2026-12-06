@@ -1,0 +1,13 @@
+# set_wlan_mac.sh: wlan0's factory address from the kernel command line
+type wlan_mac, domain;
+type wlan_mac_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(wlan_mac)
+
+allow wlan_mac vendor_shell_exec:file rx_file_perms;
+allow wlan_mac vendor_toolbox_exec:file rx_file_perms;
+allow wlan_mac proc_cmdline:file r_file_perms;
+r_dir_file(wlan_mac, sysfs_net)
+allow wlan_mac self:capability net_admin;
+allow wlan_mac self:udp_socket { create ioctl };
+allowxperm wlan_mac self:udp_socket ioctl { SIOCGIFHWADDR SIOCSIFHWADDR SIOCGIFFLAGS };
+get_prop(wlan_mac, bootloader_prop)

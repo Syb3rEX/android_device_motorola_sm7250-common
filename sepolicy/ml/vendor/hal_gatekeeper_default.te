@@ -1,0 +1,5 @@
+# The nonsecure gatekeeper also serves ISharedSecret/gatekeeper, the shared
+# HMAC key negotiation keystore runs with KeyMint. AOSP reserves that service
+# to KeyMint servers (hal_attribute_service), so it counts as one.
+hal_server_domain(hal_gatekeeper_default, hal_keymint)
+dontaudit hal_gatekeeper_default kmsg_device:chr_file w_file_perms;

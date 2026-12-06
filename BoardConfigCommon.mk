@@ -122,6 +122,14 @@ BOARD_WPA_SUPPLICANT_DRIVER := NL80211
 WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
 WPA_SUPPLICANT_VERSION := VER_0_8_X
 
+# Sepolicy: the Qualcomm and Motorola policy as on stock (the vendor blobs keep
+# their domains), plus what mainline adds or names differently
+include device/qcom/sepolicy_vndr/SEPolicy.mk
+include hardware/motorola/sepolicy/qti/SEPolicy.mk
+BOARD_VENDOR_SEPOLICY_DIRS += \
+    $(COMMON_PATH)/sepolicy/vendor \
+    $(COMMON_PATH)/sepolicy/ml/vendor
+
 # Verified Boot
 BOARD_AVB_ENABLE := true
 

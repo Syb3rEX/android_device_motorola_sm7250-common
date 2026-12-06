@@ -1,0 +1,4 @@
+get_prop(domain, vendor_graphics_debug_prop)
+
+# libdrm stats every node in /dev/dri while it looks for the render node
+dontaudit domain graphics_device:chr_file getattr;
