@@ -189,6 +189,10 @@ PRODUCT_VENDOR_PROPERTIES += \
     bluetooth.profile.sap.server.enabled=true \
     persist.bluetooth.a2dp_offload.disabled=true
 
+# Vibrator: the LRA as a force feedback rumble device (mainline aw8695)
+PRODUCT_PACKAGES += \
+    android.hardware.vibrator-service.ml
+
 # Wi-Fi: WCN3990 on mainline ath10k_snoc. No vendor HAL (the framework drives
 # wlan0 through wificond and wpa_supplicant): the Qualcomm HAL and supplicant
 # library speak qcacld's vendor commands. WLAN firmware and board data come

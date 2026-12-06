@@ -99,4 +99,5 @@
 /vendor/bin/bt_bdaddr                                                                      u:object_r:bt_bdaddr_exec:s0
 /vendor/bin/set_wlan_mac\.sh                                                               u:object_r:wlan_mac_exec:s0
 /vendor/bin/init\.ml\.rfs\.sh                                                                 u:object_r:rfs_copy_exec:s0
+/vendor/bin/hw/android\.hardware\.vibrator-service\.ml                                     u:object_r:hal_vibrator_default_exec:s0
 /vendor/bin/init\.ml\.dri\.sh                                                                  u:object_r:dri_relabel_exec:s0

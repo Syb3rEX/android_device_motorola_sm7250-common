@@ -1,0 +1,21 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+cc_binary {
+    name: "android.hardware.vibrator-service.ml",
+    relative_install_path: "hw",
+    init_rc: ["android.hardware.vibrator-service.ml.rc"],
+    vintf_fragments: ["android.hardware.vibrator-service.ml.xml"],
+    vendor: true,
+    srcs: [
+        "main.cpp",
+        "Vibrator.cpp",
+    ],
+    shared_libs: [
+        "android.hardware.vibrator-V4-ndk",
+        "libbase",
+        "libbinder_ndk",
+    ],
+}
