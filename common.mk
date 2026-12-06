@@ -156,6 +156,17 @@ PRODUCT_PACKAGES += \
     vendor_firmware_mnt_mountpoint \
     vendor_fsg_mountpoint
 
+# DRM: stock Widevine without Qualcomm's liboemcrypto, which needs QSEECom
+# and the TrustZone app (not on mainline): libwvhidl then falls back to its
+# software OEMCrypto (L3). ClearKey as on stock.
+PRODUCT_PACKAGES += \
+    android.hardware.drm-service.clearkey \
+    android.hardware.drm@1.3-service.widevine \
+    manifest_android.hardware.drm@1.3-service.widevine.xml
+
+PRODUCT_COPY_FILES += \
+    vendor/motorola/sm7250-common/proprietary/vendor/etc/init/android.hardware.drm@1.3-service.widevine.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.drm@1.3-service.widevine.rc
+
 # Bluetooth: WCN399x on mainline hci_qca, driven by the AIDL default HAL over
 # the HCI user channel. Patch and NVM come from the bluetooth partition
 # (/vendor/firmware/qca), the address from the bootloader (bt_bdaddr).
