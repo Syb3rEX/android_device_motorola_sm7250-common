@@ -277,9 +277,31 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.telephony.gsm.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.gsm.xml \
     frameworks/native/data/etc/android.hardware.telephony.cdma.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.cdma.xml
 
+# Mobile data: stock netmgrd sets up the modem's data format and the rmnet
+# links on mainline's rmnet_ipa0 (the lito section of netmgr_config.xml uses
+# rtnetlink rmnet and QMAPv5); qcrild's data module reads dsi_config.xml.
+# Bring-up: what it still needs from the downstream IPA driver is open.
+# netmgrd also links the legacy rmnet_data API (unused in rtnetlink mode), as
+# stock does on lito through BoardConfigQcom; the header comes from the kernel.
+$(call soong_config_set,rmnetctl,old_rmnet_data,true)
+
+PRODUCT_PACKAGES += \
+    libnetmgr_nr_fusion \
+    libnetmgr_rmnet_ext \
+    netmgrd
+
+PRODUCT_COPY_FILES += \
+    vendor/motorola/sm7250-common/proprietary/vendor/etc/data/dsi_config.xml:$(TARGET_COPY_OUT_VENDOR)/etc/data/dsi_config.xml \
+    vendor/motorola/sm7250-common/proprietary/vendor/etc/data/netmgr_config.xml:$(TARGET_COPY_OUT_VENDOR)/etc/data/netmgr_config.xml
+
+PRODUCT_VENDOR_PROPERTIES += \
+    persist.vendor.data.mode=concurrent \
+    ro.vendor.use_data_netmgrd=true
+
 # Soong namespaces
 PRODUCT_SOONG_NAMESPACES += \
     $(LOCAL_PATH) \
     hardware/motorola \
     vendor/motorola/sm7250-common \
+    vendor/qcom/opensource/dataservices \
     hardware/qcom-caf/bootctrl

@@ -50,8 +50,9 @@ on fs
     # mounted. The PD mapper and QRTR serve their QMI protocol domains. IPA
     # (its GSI firmware is on the modem partition too) has to be up before the
     # modem attaches: the modem crashes when it sets up its data bearer
-    # without it.
-    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules qrtr-smd qcom_pd_mapper qcom_q6v5_pas rmtfs_mem ipa rmnet
+    # without it. socinfo gives /sys/devices/soc0, where Qualcomm's data
+    # services (netmgrd) read the SoC to pick their configuration.
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules qrtr-smd qcom_pd_mapper qcom_q6v5_pas rmtfs_mem ipa rmnet socinfo
 
 on late-fs
     mount_all --late
@@ -141,6 +142,18 @@ service vendor.oem-hw-sh /vendor/bin/init.oem.hw.sh
 
 # Modem storage and file services (ml/rmtfs, ml/tqftpserv). rmtfs serves the
 # EFS partitions and starts the modem (-s); verbose during bring-up.
+# Mobile data (netmgrd, stock): its sockets and state; the rmnet and IPA
+# modules load with the remoteprocs (no downstream rmnet modules)
+on post-fs-data
+    mkdir /data/vendor/netmgr 0770 radio radio
+    mkdir /data/vendor/netmgr/recovery 0700 radio radio
+
+on boot
+    mkdir /dev/socket/netmgr 0750 radio radio
+
+service vendor.netmgrd /vendor/bin/netmgrd
+    class main
+
 service vendor.rmtfs /vendor/bin/rmtfs -o /dev/block/by-name -P -s -v
     class core
     user root
