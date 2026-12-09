@@ -128,6 +128,13 @@ on post-fs-data
 on boot
     swapon_all
 
+    # The display HAL (drm_hwcomposer, system) sets the WLED backlight and
+    # switches it with the screen
+    chown system system /sys/class/backlight/backlight/brightness
+    chown system system /sys/class/backlight/backlight/bl_power
+    chmod 0664 /sys/class/backlight/backlight/brightness
+    chmod 0664 /sys/class/backlight/backlight/bl_power
+
     # Bring-up: init.rc turns the hung task detector off; a task blocked for
     # 2 minutes panics instead, so a hang reboots (warm) with its stacks in
     # pstore (ro.khungtask.enable keeps llkd from turning the panic off)
