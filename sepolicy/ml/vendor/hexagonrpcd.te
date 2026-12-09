@@ -1,0 +1,22 @@
+# linux-msm hexagonrpcd: starts the ADSP sensors process over FastRPC and
+# serves it its files, read only (in place of stock's sscrpcd)
+type hexagonrpcd, domain;
+type hexagonrpcd_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(hexagonrpcd)
+
+# The FastRPC node, labelled as downstream's /dev/adsprpc-smd
+allow hexagonrpcd vendor_qdsp_device:chr_file rw_file_perms;
+# Reads the DT compatible to guess a root; init passes -R
+dontaudit hexagonrpcd sysfs:file r_file_perms;
+# Bring-up: stdio_to_kmsg
+userdebug_or_eng(`allow hexagonrpcd kmsg_debug_device:chr_file { getattr ioctl w_file_perms };')
+
+# The root of the served files and what it links to; the registry copy in
+# /data/vendor/sensors (QCOM's label) is written
+r_dir_file(hexagonrpcd, hexagonrpcd_vendor_data_file)
+allow hexagonrpcd vendor_sensors_vendor_data_file:dir create_dir_perms;
+allow hexagonrpcd vendor_sensors_vendor_data_file:file create_file_perms;
+allow hexagonrpcd mnt_vendor_file:dir search;
+r_dir_file(hexagonrpcd, vendor_persist_sensors_file)
+r_dir_file(hexagonrpcd, vendor_configs_file)
+r_dir_file(hexagonrpcd, vendor_file)

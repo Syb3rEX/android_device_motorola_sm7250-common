@@ -1,0 +1,49 @@
+// hexagonrpcd: open source FastRPC reverse tunnel, serving files to the
+// ADSP and starting its sensors process (replaces sscrpcd)
+
+cc_defaults {
+    name: "hexagonrpc_ml_defaults",
+    vendor: true,
+    local_include_dirs: ["include"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Wno-unused-parameter",
+    ],
+}
+
+cc_library_shared {
+    name: "libhexagonrpc",
+    defaults: ["hexagonrpc_ml_defaults"],
+    export_include_dirs: ["include"],
+    srcs: [
+        "libhexagonrpc/error.c",
+        "libhexagonrpc/handle.c",
+        "libhexagonrpc/hexagonrpc.c",
+        "libhexagonrpc/interface/remotectl.c",
+        "libhexagonrpc/session.c",
+    ],
+}
+
+cc_binary {
+    name: "hexagonrpcd",
+    defaults: ["hexagonrpc_ml_defaults"],
+    srcs: [
+        "hexagonrpcd/apps_mem.c",
+        "hexagonrpcd/apps_std.c",
+        "hexagonrpcd/interface/adsp_default_listener.c",
+        "hexagonrpcd/interface/adsp_listener.c",
+        "hexagonrpcd/interface/apps_mem.c",
+        "hexagonrpcd/interface/apps_std.c",
+        "hexagonrpcd/hexagonfs.c",
+        "hexagonrpcd/hexagonfs_mapped.c",
+        "hexagonrpcd/hexagonfs_plat_subtype_name.c",
+        "hexagonrpcd/hexagonfs_virt_dir.c",
+        "hexagonrpcd/iobuffer.c",
+        "hexagonrpcd/listener.c",
+        "hexagonrpcd/localctl.c",
+        "hexagonrpcd/rpcd.c",
+        "hexagonrpcd/rpcd_builder.c",
+    ],
+    shared_libs: ["libhexagonrpc"],
+}

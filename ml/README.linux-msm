@@ -14,3 +14,26 @@ serves its configuration files from /vendor/firmware and
 Local change: tqftpserv also maps /readonly/vendor/fsg/ to /vendor/fsg/ (the
 mounted fsg partition with the carrier MBNs), as the stock tftp_server does.
 Upstream: https://github.com/linux-msm/tqftpserv/issues/25
+
+hexagonrpc (GPL-3.0-or-later, see COPYING) is a copy of the hexagonrpcd
+daemon and libhexagonrpc by the Sensor Shell Contributors, without its tests,
+tools and chrecd, built with its own Android.bp (upstream's is out of date):
+
+  https://github.com/linux-msm/hexagonrpc  3702396f3ef64a9e56af3aabc4d926f7007dd7ea
+
+It replaces stock's sscrpcd: it starts the ADSP sensors process and serves it
+its configuration and registry (ml/sensors, init.ml.rc).
+
+Local changes:
+- Writes (fopen "w"/"a"/"+", fwrite, fsync, fremove, ftrunc, frename) in
+  real, mapped directories; the virtual tree stays read only. The sensors
+  core writes its registry as it applies the JSON configs at every boot,
+  and retried a refused write every ~20 ms for ~35 s on nairo, so a sensors
+  HAL started meanwhile found no sensors.
+- Requests with more than 256 bytes of input (registry writes) fetch the
+  rest with adsp_listener get_in_bufs2, as Qualcomm's listener does;
+  hexagonrpcd exited on them before (init restarted it every ~20 s).
+- With sensors/registry_root in the served root, /mnt/vendor/persist/sensors/
+  registry is that real (writable) directory; init.ml.sensors.sh makes it a
+  copy of stock's persist. Without it, the registry and sns_reg_version are
+  served read only as before.

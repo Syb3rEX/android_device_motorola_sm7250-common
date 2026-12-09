@@ -1,0 +1,11 @@
+# init.ml.sensors.sh: copies stock's sensors registry from /persist to /data
+type sensors_copy, domain;
+type sensors_copy_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(sensors_copy)
+
+allow sensors_copy vendor_shell_exec:file rx_file_perms;
+allow sensors_copy vendor_toolbox_exec:file rx_file_perms;
+allow sensors_copy mnt_vendor_file:dir search;
+r_dir_file(sensors_copy, vendor_persist_sensors_file)
+allow sensors_copy vendor_sensors_vendor_data_file:dir create_dir_perms;
+allow sensors_copy vendor_sensors_vendor_data_file:file create_file_perms;

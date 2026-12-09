@@ -263,6 +263,28 @@ PRODUCT_PACKAGES += \
     rmtfs \
     tqftpserv
 
+# Sensors: the stock Qualcomm sensors sub-HAL in AOSP's multi-HAL, talking QMI
+# over QRTR to the sensors core on the ADSP. hexagonrpcd (ml/hexagonrpc)
+# starts the ADSP sensors process and serves its files, as sscrpcd does on
+# stock; the device adds the sub-HAL, hals.conf and the sensor configs.
+PRODUCT_PACKAGES += \
+    android.hardware.sensors-service.multihal \
+    hexagonrpcd \
+    init.ml.sensors.sh \
+    vendor_lib_rfsa_adsp_libsns_device_mode_skel_so \
+    vendor_lib_rfsa_adsp_libsns_low_lat_stream_skel_so
+
+PRODUCT_COPY_FILES += \
+    $(call find-copy-subdir-files,*,$(LOCAL_PATH)/ml/sensors/socinfo,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd/socinfo) \
+    frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml \
+    frameworks/native/data/etc/android.hardware.sensor.barometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.barometer.xml \
+    frameworks/native/data/etc/android.hardware.sensor.compass.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.compass.xml \
+    frameworks/native/data/etc/android.hardware.sensor.gyroscope.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.gyroscope.xml \
+    frameworks/native/data/etc/android.hardware.sensor.light.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.light.xml \
+    frameworks/native/data/etc/android.hardware.sensor.proximity.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.proximity.xml \
+    frameworks/native/data/etc/android.hardware.sensor.stepcounter.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.stepcounter.xml \
+    frameworks/native/data/etc/android.hardware.sensor.stepdetector.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.stepdetector.xml
+
 # Radio: Qualcomm RIL (vendor blobs, QMI over QRTR). libmotext_inf forks
 # qmi_motext_hook from qcrild; if the exec fails the child carries on as a
 # second qcrild and aborts on the parent's binder.

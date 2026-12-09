@@ -6,3 +6,4 @@ type sysfs_remoteproc, fs_type, sysfs_type;
 type sysfs_rmtfs, fs_type, sysfs_type;
 type tqftpserv_vendor_data_file, file_type, data_file_type;
 type sysfs_firmware_class_path, fs_type, sysfs_type;
+type hexagonrpcd_vendor_data_file, file_type, data_file_type;

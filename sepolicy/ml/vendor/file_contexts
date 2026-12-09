@@ -81,6 +81,10 @@
 /dev/qcom_rmtfs_mem[0-9]+                                                                  u:object_r:rmtfs_device:s0
 /vendor/bin/rmtfs                                                                          u:object_r:rmtfs_exec:s0
 /vendor/bin/tqftpserv                                                                      u:object_r:tqftpserv_exec:s0
+/vendor/bin/hexagonrpcd                                                                    u:object_r:hexagonrpcd_exec:s0
+/dev/fastrpc-adsp                                                                          u:object_r:vendor_qdsp_device:s0
+/data/vendor/hexagonrpcd(/.*)?                                                             u:object_r:hexagonrpcd_vendor_data_file:s0
+/vendor/bin/init\.ml\.sensors\.sh                                                          u:object_r:sensors_copy_exec:s0
 /data/vendor/rfs(/.*)?                                                                     u:object_r:tqftpserv_vendor_data_file:s0
 /data/vendor/tmp(/.*)?                                                                     u:object_r:tqftpserv_vendor_data_file:s0
 

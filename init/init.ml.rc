@@ -51,8 +51,9 @@ on fs
     # (its GSI firmware is on the modem partition too) has to be up before the
     # modem attaches: the modem crashes when it sets up its data bearer
     # without it. socinfo gives /sys/devices/soc0, where Qualcomm's data
-    # services (netmgrd) read the SoC to pick their configuration.
-    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules qrtr-smd qcom_pd_mapper qcom_q6v5_pas rmtfs_mem ipa rmnet socinfo
+    # services (netmgrd) read the SoC to pick their configuration. fastrpc
+    # lets hexagonrpcd start the ADSP sensors process.
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules qrtr-smd qcom_pd_mapper qcom_q6v5_pas rmtfs_mem ipa rmnet socinfo fastrpc
 
 on late-fs
     mount_all --late
@@ -78,6 +79,36 @@ on post-fs-data
     exec_start vendor.rfs_copy
     mkdir /data/vendor/tmp 0771 root system
     symlink /data/vendor/rfs/mpss /data/vendor/tmp/tqftpserv
+    # Sensors: hexagonrpcd serves the ADSP sensors core the files sscrpcd
+    # serves on stock, from a root assembled here: the registry directory as
+    # a writable copy of persist's (the core writes it as it applies the
+    # JSON configs), the platform files mainline's soc0 lacks
+    mkdir /data/vendor/sensors 0770 system system
+    restorecon_recursive /data/vendor/sensors
+    exec_start vendor.sensors_copy
+    restorecon_recursive /data/vendor/sensors
+    mkdir /data/vendor/hexagonrpcd 0750 system system
+    mkdir /data/vendor/hexagonrpcd/sensors 0750 system system
+    mkdir /data/vendor/hexagonrpcd/dsp 0750 system system
+    restorecon_recursive /data/vendor/hexagonrpcd
+    # symlink keeps an existing link: replace them, so a changed target applies
+    rm /data/vendor/hexagonrpcd/acdb
+    rm /data/vendor/hexagonrpcd/dsp/adsp
+    rm /data/vendor/hexagonrpcd/sensors/config
+    rm /data/vendor/hexagonrpcd/sensors/registry
+    rm /data/vendor/hexagonrpcd/sensors/sns_reg_version
+    rm /data/vendor/hexagonrpcd/sensors/sns_reg.conf
+    rm /data/vendor/hexagonrpcd/socinfo
+    rm /data/vendor/hexagonrpcd/sensors/registry_root
+    symlink /vendor/etc/acdbdata /data/vendor/hexagonrpcd/acdb
+    symlink /vendor/lib/rfsa/adsp /data/vendor/hexagonrpcd/dsp/adsp
+    symlink /vendor/etc/sensors/config /data/vendor/hexagonrpcd/sensors/config
+    symlink /mnt/vendor/persist/sensors/registry/registry /data/vendor/hexagonrpcd/sensors/registry
+    symlink /mnt/vendor/persist/sensors/registry/sns_reg_version /data/vendor/hexagonrpcd/sensors/sns_reg_version
+    symlink /vendor/etc/sensors/sns_reg_config /data/vendor/hexagonrpcd/sensors/sns_reg.conf
+    symlink /vendor/etc/hexagonrpcd/socinfo /data/vendor/hexagonrpcd/socinfo
+    symlink /data/vendor/sensors/persist_registry /data/vendor/hexagonrpcd/sensors/registry_root
+    start vendor.hexagonrpcd
     # Earlier boots and the copy left other labels
     restorecon_recursive /data/vendor/rfs
     restorecon_recursive /data/vendor/tmp
@@ -125,6 +156,19 @@ service vendor.rfs_copy /vendor/bin/init.ml.rfs.sh
     user root
     group root system
     oneshot
+    disabled
+
+service vendor.sensors_copy /vendor/bin/init.ml.sensors.sh
+    user system
+    group system
+    oneshot
+    disabled
+
+# Starts the ADSP sensors process (sensorspd) and serves its files
+service vendor.hexagonrpcd /vendor/bin/hexagonrpcd -f /dev/fastrpc-adsp -d adsp -s -R /data/vendor/hexagonrpcd
+    class core
+    user system
+    group system
     disabled
 
 service vendor.bt_bdaddr /vendor/bin/bt_bdaddr
