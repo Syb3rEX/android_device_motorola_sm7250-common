@@ -291,6 +291,12 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.sensor.stepcounter.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.stepcounter.xml \
     frameworks/native/data/etc/android.hardware.sensor.stepdetector.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.stepdetector.xml
 
+# Moto Actions (chop chop, flip to mute, lift to silence via stowed/flat
+# sensors) and the twist camera gesture: Motorola sensors the SSC provides
+PRODUCT_PACKAGES += \
+    MotoActions \
+    MotoCommonOverlay
+
 # Radio: Qualcomm RIL (vendor blobs, QMI over QRTR). libmotext_inf forks
 # qmi_motext_hook from qcrild; if the exec fails the child carries on as a
 # second qcrild and aborts on the parent's binder.
