@@ -54,6 +54,11 @@ on fs
     # services (netmgrd) read the SoC to pick their configuration. fastrpc
     # lets hexagonrpcd start the ADSP sensors process.
     exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules qrtr-smd qcom_pd_mapper qcom_q6v5_pas rmtfs_mem ipa rmnet socinfo fastrpc
+    # Bring-up: the APSS watchdog, petted by watchdogd; its bark panics (warm
+    # reboot, stacks in pstore) when the system hangs hard
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor_dlkm/lib/modules qcom-wdt
+    wait /dev/watchdog
+    start watchdogd
 
 on late-fs
     mount_all --late
@@ -125,7 +130,7 @@ on boot
 
     # Bring-up: init.rc turns the hung task detector off; a task blocked for
     # 2 minutes panics instead, so a hang reboots (warm) with its stacks in
-    # pstore
+    # pstore (ro.khungtask.enable keeps llkd from turning the panic off)
     write /proc/sys/kernel/hung_task_timeout_secs 120
     write /proc/sys/kernel/hung_task_panic 1
 
@@ -157,6 +162,13 @@ service vendor.rfs_copy /vendor/bin/init.ml.rfs.sh
     group root system
     oneshot
     disabled
+
+# Pets the watchdog every 10 s; it bites after 30 s without (the KPSS
+# watchdog's limit is 31 s)
+service watchdogd /system/bin/watchdogd 10 20
+    class core
+    oneshot
+    seclabel u:r:watchdogd:s0
 
 service vendor.sensors_copy /vendor/bin/init.ml.sensors.sh
     user system

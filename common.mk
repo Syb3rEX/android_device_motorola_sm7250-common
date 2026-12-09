@@ -263,6 +263,12 @@ PRODUCT_PACKAGES += \
     rmtfs \
     tqftpserv
 
+# Bring-up: llkd's khungtask settings, else it turns the hung task panic off
+# again (init.ml.rc sets them up)
+PRODUCT_SYSTEM_PROPERTIES += \
+    ro.khungtask.enable=true \
+    ro.khungtask.timeout=120
+
 # Sensors: the stock Qualcomm sensors sub-HAL in AOSP's multi-HAL, talking QMI
 # over QRTR to the sensors core on the ADSP. hexagonrpcd (ml/hexagonrpc)
 # starts the ADSP sensors process and serves its files, as sscrpcd does on
