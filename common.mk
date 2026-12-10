@@ -104,6 +104,11 @@ PRODUCT_PACKAGES += \
     com.android.hardware.gatekeeper.nonsecure \
     android.hardware.security.keymint-service.nonsecure
 
+# Camera: bring-up tools for the mainline camera subsystem (CAMSS)
+PRODUCT_PACKAGES_DEBUG += \
+    media-ctl \
+    v4l2-ctl
+
 # Graphics: GLES through ANGLE on turnip (Adreno 620, ml/mesa), lavapipe
 # and SwiftShader kept as software fallbacks; composition by drm_hwcomposer
 # on simpledrm, buffers from a minigbm copy that knows simpledrm
