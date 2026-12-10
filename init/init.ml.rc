@@ -25,6 +25,12 @@ on boot
     chmod 0664 /sys/class/leds/white:flash-0/brightness
     chmod 0664 /sys/class/leds/white:flash-1/brightness
 
+    # The Iris video codec loads before the camera (BoardConfig module list),
+    # so /dev/video0 is its decoder and /dev/video1 its encoder. The V4L2
+    # Codec2 service runs as media in group mediadrm.
+    chown system mediadrm /dev/video0
+    chown system mediadrm /dev/video1
+
     # Bring-up: save the previous boot's pstore on /metadata. Reading it from
     # fastboot needs a reboot that clears RAM; `fastboot continue` keeps it.
     mkdir /metadata/ml-pstore 0700 root root

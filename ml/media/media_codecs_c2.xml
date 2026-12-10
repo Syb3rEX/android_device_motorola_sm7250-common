@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+
+     Hardware codecs of the V4L2 Codec2 store (external/v4l2_codec2) on the
+     Iris video codec. Only the encoder is listed: hardware decoding does not
+     work yet, so decoding stays with the software codecs.
+-->
+<MediaCodecs>
+    <Encoders>
+        <MediaCodec name="c2.v4l2.avc.encoder" type="video/avc">
+            <Limit name="size" min="96x96" max="1920x1088" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-489600" />
+            <Limit name="bitrate" range="1-40000000" />
+            <Limit name="concurrent-instances" max="4" />
+            <Limit name="performance-point-1920x1080" range="30-30" />
+            <Limit name="performance-point-1280x720" range="60-60" />
+        </MediaCodec>
+    </Encoders>
+</MediaCodecs>

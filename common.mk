@@ -118,6 +118,24 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.flash-autofocus.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.flash-autofocus.xml \
     frameworks/native/data/etc/android.hardware.camera.front.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.front.xml
 
+# Media: the V4L2 Codec2 store on the Iris video codec, hardware H.264
+# encoding (ml/media/media_codecs_c2.xml)
+PRODUCT_SOONG_NAMESPACES += external/v4l2_codec2
+
+PRODUCT_PACKAGES += \
+    android.hardware.media.c2-default-seccomp_policy \
+    android.hardware.media.c2-service-v4l2
+
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/ml/media/media_codecs_c2.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_c2.xml
+
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.vendor.v4l2_codec2.encode_concurrent_instances=4
+
+# No OMX: the media framework creates encoder input surfaces itself (as stock)
+PRODUCT_VENDOR_PROPERTIES += \
+    debug.stagefright.c2inputsurface=-1
+
 # Bring-up tools for the mainline camera subsystem
 PRODUCT_PACKAGES_DEBUG += \
     media-ctl \

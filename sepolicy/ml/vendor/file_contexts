@@ -91,6 +91,7 @@
 # HALs
 /vendor/bin/hw/android\.hardware\.composer\.hwc3-service\.drm                              u:object_r:hal_graphics_composer_default_exec:s0
 /vendor/bin/hw/android\.hardware\.graphics\.allocator-service\.nairoml                     u:object_r:hal_graphics_allocator_default_exec:s0
+/vendor/bin/hw/android\.hardware\.media\.c2-service-v4l2                               u:object_r:mediacodec_exec:s0
 /vendor/bin/hw/android\.hardware\.security\.keymint-service\.nonsecure                     u:object_r:hal_keymint_default_exec:s0
 
 # Graphics libraries loaded into every process (minigbm, mesa)
