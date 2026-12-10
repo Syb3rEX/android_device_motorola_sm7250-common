@@ -15,6 +15,16 @@ on early-init
     exec_start vendor.oem-hw-sh
 
 on init
+    # libcamera (camera HAL) logs to stderr by default; send it to logcat
+    export LIBCAMERA_LOG_FILE syslog
+
+on boot
+    # The camera HAL drives the rear flash LEDs as the torch
+    chown cameraserver cameraserver /sys/class/leds/white:flash-0/brightness
+    chown cameraserver cameraserver /sys/class/leds/white:flash-1/brightness
+    chmod 0664 /sys/class/leds/white:flash-0/brightness
+    chmod 0664 /sys/class/leds/white:flash-1/brightness
+
     # Bring-up: save the previous boot's pstore on /metadata. Reading it from
     # fastboot needs a reboot that clears RAM; `fastboot continue` keeps it.
     mkdir /metadata/ml-pstore 0700 root root

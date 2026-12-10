@@ -1,0 +1,188 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: mm: generic: Read minigbm buffer layouts
+
+minigbm's gralloc handles carry one fd per plane and platform specific
+strides, plane offsets and padding. Take the layout from the handle when
+it is one, instead of assuming a single fd with packed planes, also for
+the buffers the HAL allocates itself.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/mm/generic_camera_buffer.cpp b/src/android/mm/generic_camera_buffer.cpp
+index 4aeb254..8fa7641 100644
+--- a/src/android/mm/generic_camera_buffer.cpp
++++ b/src/android/mm/generic_camera_buffer.cpp
+@@ -11,6 +11,7 @@
+ #include <unistd.h>
+ 
+ #include <libcamera/base/log.h>
++#include <libcamera/base/utils.h>
+ 
+ #include "libcamera/internal/formats.h"
+ #include "libcamera/internal/mapped_framebuffer.h"
+@@ -55,6 +56,53 @@ private:
+ 	std::vector<PlaneInfo> planeInfo_;
+ };
+ 
++namespace {
++
++/*
++ * minigbm's gralloc handle (cros_gralloc/cros_gralloc_handle.h). Its buffers
++ * have per-plane fds (duplicates of one dmabuf) and platform specific strides,
++ * plane offsets and padding, which the handle describes.
++ */
++constexpr uint32_t kCrosGrallocMagic = 0xABCDDCBA;
++constexpr unsigned int kCrosMaxPlanes = 4;
++
++struct CrosGrallocHandle {
++	native_handle_t base;
++	int32_t fds[kCrosMaxPlanes + 1];
++	uint32_t strides[kCrosMaxPlanes];
++	uint32_t offsets[kCrosMaxPlanes];
++	uint32_t sizes[kCrosMaxPlanes];
++	uint32_t id;
++	uint32_t width;
++	uint32_t height;
++	uint32_t format;
++	uint32_t tiling;
++	uint64_t formatModifier;
++	uint64_t useFlags;
++	uint32_t magic;
++	uint32_t pixelStride;
++	int32_t droidFormat;
++	int64_t usage;
++	uint32_t numPlanes;
++	uint64_t reservedRegionSize;
++	uint64_t totalSize;
++} __attribute__((packed));
++
++const CrosGrallocHandle *crosGrallocHandle(buffer_handle_t handle)
++{
++	constexpr int kInts = (sizeof(CrosGrallocHandle) - sizeof(native_handle_t)) /
++			      sizeof(int);
++
++	if (handle->version != sizeof(native_handle_t) ||
++	    handle->numFds + handle->numInts < kInts)
++		return nullptr;
++
++	const auto *cros = reinterpret_cast<const CrosGrallocHandle *>(handle);
++	return cros->magic == kCrosGrallocMagic ? cros : nullptr;
++}
++
++} /* namespace */
++
+ CameraBuffer::Private::Private([[maybe_unused]] CameraBuffer *cameraBuffer,
+ 			       buffer_handle_t camera3Buffer,
+ 			       PixelFormat pixelFormat,
+@@ -70,6 +118,47 @@ CameraBuffer::Private::Private([[maybe_unused]] CameraBuffer *cameraBuffer,
+ 		return;
+ 	}
+ 
++	const CrosGrallocHandle *cros = crosGrallocHandle(camera3Buffer);
++	if (cros) {
++		const unsigned int numPlanes = info.numPlanes();
++
++		LOG(HAL, Debug)
++			<< "minigbm buffer " << cros->width << "x" << cros->height
++			<< " drm " << utils::hex(cros->format) << " droid "
++			<< cros->droidFormat << " planes " << cros->numPlanes
++			<< " strides " << cros->strides[0] << "/" << cros->strides[1]
++			<< " offsets " << cros->offsets[0] << "/" << cros->offsets[1]
++			<< " sizes " << cros->sizes[0] << "/" << cros->sizes[1]
++			<< " as " << pixelFormat << " " << size;
++
++		if (cros->numPlanes < numPlanes || cros->fds[0] < 0) {
++			error_ = -EINVAL;
++			LOG(HAL, Error)
++				<< "Invalid minigbm buffer for " << pixelFormat
++				<< ": drm " << utils::hex(cros->format) << " droid "
++				<< cros->droidFormat << " planes " << cros->numPlanes
++				<< " size " << cros->width << "x" << cros->height;
++			return;
++		}
++
++		fd_ = cros->fds[0];
++		bufferLength_ = lseek(fd_, 0, SEEK_END);
++		if (bufferLength_ < 0) {
++			error_ = -errno;
++			LOG(HAL, Error) << "Failed to get buffer length";
++			return;
++		}
++
++		planeInfo_.resize(numPlanes);
++		for (unsigned int i = 0; i < numPlanes; ++i) {
++			planeInfo_[i].stride = cros->strides[i];
++			planeInfo_[i].offset = cros->offsets[i];
++			planeInfo_[i].size = cros->sizes[i];
++		}
++
++		return;
++	}
++
+ 	/*
+ 	 * As Android doesn't offer an API to query buffer layouts, assume for
+ 	 * now that the buffer is backed by a single dmabuf, with planes being
+diff --git a/src/android/mm/generic_frame_buffer_allocator.cpp b/src/android/mm/generic_frame_buffer_allocator.cpp
+index c23d24e..3f1030f 100644
+--- a/src/android/mm/generic_frame_buffer_allocator.cpp
++++ b/src/android/mm/generic_frame_buffer_allocator.cpp
+@@ -9,6 +9,8 @@
+ #include <memory>
+ #include <vector>
+ 
++#include <sys/mman.h>
++
+ #include <libcamera/base/log.h>
+ #include <libcamera/base/shared_fd.h>
+ 
+@@ -19,6 +21,7 @@
+ #include <hardware/gralloc.h>
+ #include <hardware/hardware.h>
+ 
++#include "../camera_buffer.h"
+ #include "../camera_device.h"
+ #include "../frame_buffer_allocator.h"
+ #include "../hal_framebuffer.h"
+@@ -124,21 +127,32 @@ PlatformFrameBufferAllocator::Private::allocate(int halPixelFormat,
+ 		return nullptr;
+ 	}
+ 
+-	/* This code assumes the planes are mapped consecutively. */
+ 	const libcamera::PixelFormat pixelFormat =
+ 		cameraDevice_->capabilities()->toPixelFormat(halPixelFormat);
+ 	const auto &info = PixelFormatInfo::info(pixelFormat);
+ 	std::vector<FrameBuffer::Plane> planes(info.numPlanes());
+ 
+ 	SharedFD fd{ handle->data[0] };
+-	size_t offset = 0;
+-	for (auto [i, plane] : utils::enumerate(planes)) {
+-		const size_t planeSize = info.planeSize(size.height, i, stride);
+-
+-		plane.fd = fd;
+-		plane.offset = offset;
+-		plane.length = planeSize;
+-		offset += planeSize;
++
++	/* Use the buffer's own layout if CameraBuffer knows the handle */
++	CameraBuffer layout(handle, pixelFormat, size, PROT_READ);
++	if (layout.isValid() && layout.numPlanes() == planes.size()) {
++		for (auto [i, plane] : utils::enumerate(planes)) {
++			plane.fd = fd;
++			plane.offset = layout.offset(i);
++			plane.length = layout.size(i);
++		}
++	} else {
++		/* Otherwise assume the planes are mapped consecutively. */
++		size_t offset = 0;
++		for (auto [i, plane] : utils::enumerate(planes)) {
++			const size_t planeSize = info.planeSize(size.height, i, stride);
++
++			plane.fd = fd;
++			plane.offset = offset;
++			plane.length = planeSize;
++			offset += planeSize;
++		}
+ 	}
+ 
+ 	return std::make_unique<HALFrameBuffer>(

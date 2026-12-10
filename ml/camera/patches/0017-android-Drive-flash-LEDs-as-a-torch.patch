@@ -1,0 +1,253 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: Drive flash LEDs as a torch
+
+An optional "torch" list in camera_hal.yaml names the LED class devices
+of a camera's flash. Such a camera reports a flash, and set_torch_mode()
+switches the LEDs at their maximum torch brightness and reports the torch
+state, for the flashlight tile and torch gestures.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/camera3_hal.cpp b/src/android/camera3_hal.cpp
+index a5ad237..05798ab 100644
+--- a/src/android/camera3_hal.cpp
++++ b/src/android/camera3_hal.cpp
+@@ -45,10 +45,9 @@ static int hal_open_legacy([[maybe_unused]] const struct hw_module_t *module,
+ 	return -ENOSYS;
+ }
+ 
+-static int hal_set_torch_mode([[maybe_unused]] const char *camera_id,
+-			      [[maybe_unused]] bool enabled)
++static int hal_set_torch_mode(const char *camera_id, bool enabled)
+ {
+-	return -ENOSYS;
++	return CameraHalManager::instance()->setTorchMode(camera_id, enabled);
+ }
+ 
+ /*
+diff --git a/src/android/camera_capabilities.cpp b/src/android/camera_capabilities.cpp
+index 00976f9..2505cfe 100644
+--- a/src/android/camera_capabilities.cpp
++++ b/src/android/camera_capabilities.cpp
+@@ -402,11 +402,12 @@ void CameraCapabilities::computeHwLevel(
+ }
+ 
+ int CameraCapabilities::initialize(std::shared_ptr<Camera> camera,
+-				   int orientation, int facing)
++				   int orientation, int facing, bool flash)
+ {
+ 	camera_ = camera;
+ 	orientation_ = orientation;
+ 	facing_ = facing;
++	flash_ = flash;
+ 	rawStreamAvailable_ = false;
+ 	maxFrameDuration_ = 0;
+ 
+@@ -1243,7 +1244,9 @@ int CameraCapabilities::initializeStaticMetadata()
+ 		    ANDROID_SYNC_MAX_LATENCY_UNKNOWN);
+ 
+ 	/* Flash static metadata. */
+-	char flashAvailable = ANDROID_FLASH_INFO_AVAILABLE_FALSE;
++	/* A flash the HAL drives as a torch (see CameraDevice::setTorchMode()) */
++	char flashAvailable = flash_ ? ANDROID_FLASH_INFO_AVAILABLE_TRUE
++				     : ANDROID_FLASH_INFO_AVAILABLE_FALSE;
+ 	staticMetadata_->addEntry(ANDROID_FLASH_INFO_AVAILABLE,
+ 				  flashAvailable);
+ 
+diff --git a/src/android/camera_capabilities.h b/src/android/camera_capabilities.h
+index 56ac1ef..e51b5f1 100644
+--- a/src/android/camera_capabilities.h
++++ b/src/android/camera_capabilities.h
+@@ -26,7 +26,7 @@ public:
+ 	CameraCapabilities() = default;
+ 
+ 	int initialize(std::shared_ptr<libcamera::Camera> camera,
+-		       int orientation, int facing);
++		       int orientation, int facing, bool flash = false);
+ 
+ 	CameraMetadata *staticMetadata() const { return staticMetadata_.get(); }
+ 	libcamera::PixelFormat toPixelFormat(int format) const;
+@@ -69,6 +69,7 @@ private:
+ 	std::shared_ptr<libcamera::Camera> camera_;
+ 
+ 	int facing_;
++	bool flash_;
+ 	int orientation_;
+ 	bool rawStreamAvailable_;
+ 	int64_t maxFrameDuration_;
+diff --git a/src/android/camera_device.cpp b/src/android/camera_device.cpp
+index 3e891ef..305954a 100644
+--- a/src/android/camera_device.cpp
++++ b/src/android/camera_device.cpp
+@@ -378,7 +378,44 @@ int CameraDevice::initialize(const CameraConfigData *cameraConfigData)
+ 		orientation_ = 0;
+ 	}
+ 
+-	return capabilities_.initialize(camera_, orientation_, facing_);
++	if (cameraConfigData)
++		torchLeds_ = cameraConfigData->torchLeds;
++
++	return capabilities_.initialize(camera_, orientation_, facing_,
++					!torchLeds_.empty());
++}
++
++/*
++ * Switch the flash LEDs listed for the camera in the HAL configuration file
++ * on in torch mode at their maximum torch brightness, or off.
++ */
++int CameraDevice::setTorchMode(bool enabled)
++{
++	if (torchLeds_.empty())
++		return -ENOSYS;
++
++	for (const std::string &led : torchLeds_) {
++		const std::string dir = "/sys/class/leds/" + led + "/";
++		unsigned int brightness = 0;
++
++		if (enabled) {
++			std::ifstream max(dir + "max_brightness");
++			max >> brightness;
++			if (!max || !brightness) {
++				LOG(HAL, Error) << "Failed to read " << dir << "max_brightness";
++				return -EIO;
++			}
++		}
++
++		std::ofstream out(dir + "brightness");
++		out << brightness << std::endl;
++		if (!out) {
++			LOG(HAL, Error) << "Failed to set " << dir << "brightness";
++			return -EIO;
++		}
++	}
++
++	return 0;
+ }
+ 
+ /*
+diff --git a/src/android/camera_device.h b/src/android/camera_device.h
+index 194ca30..79d23ce 100644
+--- a/src/android/camera_device.h
++++ b/src/android/camera_device.h
+@@ -46,6 +46,8 @@ public:
+ 
+ 	int open(const hw_module_t *hardwareModule);
+ 	void close();
++	int setTorchMode(bool enabled);
++	bool hasTorch() const { return !torchLeds_.empty(); }
+ 	void flush();
+ 
+ 	unsigned int id() const { return id_; }
+@@ -122,6 +124,7 @@ private:
+ 		LIBCAMERA_TSA_GUARDED_BY(descriptorsMutex_);
+ 
+ 	std::string maker_;
++	std::vector<std::string> torchLeds_;
+ 	std::string model_;
+ 
+ 	int facing_;
+diff --git a/src/android/camera_hal_config.cpp b/src/android/camera_hal_config.cpp
+index 3631cb7..9b73ecf 100644
+--- a/src/android/camera_hal_config.cpp
++++ b/src/android/camera_hal_config.cpp
+@@ -106,6 +106,20 @@ int CameraHalConfig::Private::parseCameraConfigData(const std::string &cameraId,
+ 	if (parseRotation(cameraObject, cameraConfigData))
+ 		return -EINVAL;
+ 
++	/* Parse the optional property "torch": LED class devices of the flash */
++	if (cameraObject.contains("torch")) {
++		const ValueNode &torch = cameraObject["torch"];
++		if (!torch.isList())
++			return -EINVAL;
++
++		for (const ValueNode &led : torch.asList()) {
++			std::string name = led.get<std::string>("");
++			if (name.empty())
++				return -EINVAL;
++			cameraConfigData.torchLeds.push_back(name);
++		}
++	}
++
+ 	return 0;
+ }
+ 
+diff --git a/src/android/camera_hal_config.h b/src/android/camera_hal_config.h
+index a4bedb6..340bdb5 100644
+--- a/src/android/camera_hal_config.h
++++ b/src/android/camera_hal_config.h
+@@ -12,9 +12,12 @@
+ 
+ #include <libcamera/base/class.h>
+ 
++#include <vector>
++
+ struct CameraConfigData {
+ 	int facing = -1;
+ 	int rotation = -1;
++	std::vector<std::string> torchLeds;
+ };
+ 
+ class CameraHalConfig final : public libcamera::Extensible
+diff --git a/src/android/camera_hal_manager.cpp b/src/android/camera_hal_manager.cpp
+index 03d1710..5df7f5e 100644
+--- a/src/android/camera_hal_manager.cpp
++++ b/src/android/camera_hal_manager.cpp
+@@ -7,6 +7,8 @@
+ 
+ #include "camera_hal_manager.h"
+ 
++#include <cstdlib>
++
+ #include <libcamera/base/log.h>
+ 
+ #include <libcamera/camera.h>
+@@ -239,6 +241,36 @@ CameraDevice *CameraHalManager::cameraDeviceFromHalId(unsigned int id)
+ 	return iter->get();
+ }
+ 
++int CameraHalManager::setTorchMode(const char *cameraId, bool enabled)
++{
++	char *end;
++	unsigned long id = std::strtoul(cameraId, &end, 10);
++	if (!*cameraId || *end)
++		return -EINVAL;
++
++	int ret;
++	{
++		MutexLocker locker(mutex_);
++
++		CameraDevice *camera = cameraDeviceFromHalId(id);
++		if (!camera)
++			return -EINVAL;
++		if (!camera->hasTorch())
++			return -ENOSYS;
++
++		ret = camera->setTorchMode(enabled);
++	}
++	if (ret)
++		return ret;
++
++	if (callbacks_ && callbacks_->torch_mode_status_change)
++		callbacks_->torch_mode_status_change(callbacks_, cameraId,
++						     enabled ? TORCH_MODE_STATUS_AVAILABLE_ON
++							     : TORCH_MODE_STATUS_AVAILABLE_OFF);
++
++	return 0;
++}
++
+ unsigned int CameraHalManager::numCameras() const
+ {
+ 	return numInternalCameras_;
+diff --git a/src/android/camera_hal_manager.h b/src/android/camera_hal_manager.h
+index e2d4eac..c7adcce 100644
+--- a/src/android/camera_hal_manager.h
++++ b/src/android/camera_hal_manager.h
+@@ -39,6 +39,7 @@ public:
+ 
+ 	unsigned int numCameras() const;
+ 	int getCameraInfo(unsigned int id, struct camera_info *info);
++	int setTorchMode(const char *cameraId, bool enabled);
+ 	void setCallbacks(const camera_module_callbacks_t *callbacks);
+ 
+ private:

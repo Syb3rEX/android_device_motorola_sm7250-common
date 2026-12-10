@@ -1,0 +1,35 @@
+camera.libcamera.so and its libraries: upstream libcamera v0.8.0
+(https://git.libcamera.org/libcamera/libcamera.git, tag v0.8.0) with
+patches/*.patch, built by build-libcamera.sh hal with the Android NDK
+(r27, API 31, shared NDK libc++). Simple pipeline handler only (CAMSS),
+software ISP IPA, generic Android camera3 HAL.
+
+Runtime layout compiled in: IPA modules /vendor/lib64/libcamera/ipa, the
+IPA proxy worker /vendor/bin/libcamera, tuning data /vendor/etc/libcamera.
+The provider is hardware/lineage's AIDL legacy wrapper; it loads
+camera.$(ro.hardware.camera).so = camera.libcamera.so.
+
+patches:
+ 0001-0003 Android build fixes
+ 0004 sensor helpers/properties for the moto g 5G plus sensors
+ 0005 software ISP NV12 output (BT.601 full range, pitch 128)
+ 0006-0012 Android HAL: sensor mounting orientation, all streams from one
+      libcamera stream (the software ISP has one output), unset bufferCount,
+      platform camera_metadata, minigbm buffer layouts, post-processor
+      strides, destination formats
+ 0013-0014 stop: complete requests waiting for metadata, refuse frames
+      while the software ISP is stopped
+ 0015 soft ISP IPA: refresh the sensor info on configure (timing of
+      non-default sensor modes)
+ 0016 Android HAL: streams of different aspect ratios from one covering
+      internal stream, aspect-preserving crop in the YUV scaler
+ 0017 Android HAL: flash LEDs as a torch (camera_hal.yaml "torch" list)
+ 0018 soft ISP: contrast detection autofocus (focus measure in the CPU
+      statistics, Af algorithm, lens position event to the simple pipeline)
+ 0019 Android HAL: camera IDs in camera_hal.yaml order (stable across boots)
+ 0020 Android HAL: AF modes, triggers and states
+ 0021 Android HAL: no face detection / test pattern controls the camera lacks
+ 0022 simple pipeline: cancel the outputs of failed captures (stopping the
+      camera otherwise hit the framework's 5 s drain timeout)
+ 0023 Android HAL: torch LEDs as flash for still captures (AE flash modes,
+      precapture sequence)

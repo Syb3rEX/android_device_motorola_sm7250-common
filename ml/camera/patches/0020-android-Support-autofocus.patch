@@ -1,0 +1,230 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: Support autofocus
+
+Cameras with an AfMode control report the auto and continuous AF modes and
+a minimum focus distance, default to continuous AF, translate AF modes and
+triggers to AfMode, AfTrigger and AfPause, and report the AF and lens state.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/camera_capabilities.cpp b/src/android/camera_capabilities.cpp
+index 2505cfe..737ab28 100644
+--- a/src/android/camera_capabilities.cpp
++++ b/src/android/camera_capabilities.cpp
+@@ -789,6 +789,7 @@ int CameraCapabilities::initializeStaticMetadata()
+ 	}
+ 
+ 	const ControlInfoMap &controlsInfo = camera_->controls();
++	afAvailable_ = controlsInfo.find(&controls::AfMode) != controlsInfo.end();
+ 	const ControlList &properties = camera_->properties();
+ 
+ 	availableCharacteristicsKeys_ = {
+@@ -816,6 +817,7 @@ int CameraCapabilities::initializeStaticMetadata()
+ 		ANDROID_LENS_INFO_AVAILABLE_APERTURES,
+ 		ANDROID_LENS_INFO_AVAILABLE_FOCAL_LENGTHS,
+ 		ANDROID_LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION,
++		ANDROID_LENS_INFO_FOCUS_DISTANCE_CALIBRATION,
+ 		ANDROID_LENS_INFO_HYPERFOCAL_DISTANCE,
+ 		ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE,
+ 		ANDROID_NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES,
+@@ -967,6 +969,11 @@ int CameraCapabilities::initializeStaticMetadata()
+ 	std::vector<uint8_t> availableAfModes = {
+ 		ANDROID_CONTROL_AF_MODE_OFF,
+ 	};
++	if (afAvailable_) {
++		availableAfModes.push_back(ANDROID_CONTROL_AF_MODE_AUTO);
++		availableAfModes.push_back(ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO);
++		availableAfModes.push_back(ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE);
++	}
+ 	staticMetadata_->addEntry(ANDROID_CONTROL_AF_AVAILABLE_MODES,
+ 				  availableAfModes);
+ 
+@@ -1288,10 +1295,19 @@ int CameraCapabilities::initializeStaticMetadata()
+ 	staticMetadata_->addEntry(ANDROID_LENS_INFO_HYPERFOCAL_DISTANCE,
+ 				  hypeFocalDistance);
+ 
+-	float minFocusDistance = 0;
++	/*
++	 * A focusable lens needs a non-zero minimum focus distance. Without a
++	 * calibration of lens positions to distances, report a typical 10 cm
++	 * (10 diopters) as uncalibrated.
++	 */
++	float minFocusDistance = afAvailable_ ? 10.0f : 0.0f;
+ 	staticMetadata_->addEntry(ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE,
+ 				  minFocusDistance);
+ 
++	uint8_t focusCalibration = ANDROID_LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED;
++	staticMetadata_->addEntry(ANDROID_LENS_INFO_FOCUS_DISTANCE_CALIBRATION,
++				  focusCalibration);
++
+ 	/* Noise reduction modes. */
+ 	{
+ 		std::vector<uint8_t> data;
+@@ -1571,7 +1587,8 @@ std::unique_ptr<CameraMetadata> CameraCapabilities::requestTemplatePreview() con
+ 	requestTemplate->addEntry(ANDROID_CONTROL_AE_ANTIBANDING_MODE,
+ 				  aeAntibandingMode);
+ 
+-	uint8_t afMode = ANDROID_CONTROL_AF_MODE_OFF;
++	uint8_t afMode = afAvailable_ ? ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE
++				      : ANDROID_CONTROL_AF_MODE_OFF;
+ 	requestTemplate->addEntry(ANDROID_CONTROL_AF_MODE, afMode);
+ 
+ 	uint8_t afTrigger = ANDROID_CONTROL_AF_TRIGGER_IDLE;
+@@ -1645,5 +1662,10 @@ std::unique_ptr<CameraMetadata> CameraCapabilities::requestTemplateVideo() const
+ 	previewTemplate->updateEntry(ANDROID_CONTROL_AE_TARGET_FPS_RANGE,
+ 				     entry.data.i32 + 2, 2);
+ 
++	if (afAvailable_) {
++		uint8_t afMode = ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO;
++		previewTemplate->updateEntry(ANDROID_CONTROL_AF_MODE, afMode);
++	}
++
+ 	return previewTemplate;
+ }
+diff --git a/src/android/camera_capabilities.h b/src/android/camera_capabilities.h
+index e51b5f1..b980559 100644
+--- a/src/android/camera_capabilities.h
++++ b/src/android/camera_capabilities.h
+@@ -29,6 +29,7 @@ public:
+ 		       int orientation, int facing, bool flash = false);
+ 
+ 	CameraMetadata *staticMetadata() const { return staticMetadata_.get(); }
++	bool afAvailable() const { return afAvailable_; }
+ 	libcamera::PixelFormat toPixelFormat(int format) const;
+ 	unsigned int maxJpegBufferSize() const { return maxJpegBufferSize_; }
+ 
+@@ -70,6 +71,7 @@ private:
+ 
+ 	int facing_;
+ 	bool flash_;
++	bool afAvailable_ = false;
+ 	int orientation_;
+ 	bool rawStreamAvailable_;
+ 	int64_t maxFrameDuration_;
+diff --git a/src/android/camera_device.cpp b/src/android/camera_device.cpp
+index 305954a..c3c0cb0 100644
+--- a/src/android/camera_device.cpp
++++ b/src/android/camera_device.cpp
+@@ -956,6 +956,49 @@ int CameraDevice::processControls(Camera3RequestDescriptor *descriptor)
+ 		controls.set(controls::draft::FaceDetectMode, data[0]);
+ 	}
+ 
++	if (capabilities_.afAvailable()) {
++		uint8_t afMode = ANDROID_CONTROL_AF_MODE_OFF;
++		if (settings.getEntry(ANDROID_CONTROL_AF_MODE, &entry))
++			afMode = *entry.data.u8;
++
++		bool continuous = false;
++		switch (afMode) {
++		case ANDROID_CONTROL_AF_MODE_AUTO:
++		case ANDROID_CONTROL_AF_MODE_MACRO:
++			controls.set(controls::AfMode, controls::AfModeAuto);
++			break;
++		case ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO:
++		case ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE:
++			controls.set(controls::AfMode, controls::AfModeContinuous);
++			continuous = true;
++			break;
++		default:
++			controls.set(controls::AfMode, controls::AfModeManual);
++			break;
++		}
++
++		/*
++		 * A trigger starts a scan in auto mode. In continuous modes it
++		 * locks the focus once the current scan, if any, completes, and
++		 * a cancel unlocks it.
++		 */
++		if (settings.getEntry(ANDROID_CONTROL_AF_TRIGGER, &entry)) {
++			uint8_t trigger = *entry.data.u8;
++
++			if (trigger == ANDROID_CONTROL_AF_TRIGGER_START) {
++				if (continuous)
++					controls.set(controls::AfPause, controls::AfPauseDeferred);
++				else
++					controls.set(controls::AfTrigger, controls::AfTriggerStart);
++			} else if (trigger == ANDROID_CONTROL_AF_TRIGGER_CANCEL) {
++				if (continuous)
++					controls.set(controls::AfPause, controls::AfPauseResume);
++				else
++					controls.set(controls::AfTrigger, controls::AfTriggerCancel);
++			}
++		}
++	}
++
+ 	if (settings.getEntry(ANDROID_SENSOR_TEST_PATTERN_MODE, &entry)) {
+ 		const int32_t data = *entry.data.i32;
+ 		int32_t testPatternMode = controls::draft::TestPatternModeOff;
+@@ -1628,13 +1671,58 @@ CameraDevice::getResultMetadata(const Camera3RequestDescriptor &descriptor) cons
+ 	value = ANDROID_CONTROL_AE_STATE_CONVERGED;
+ 	resultMetadata->addEntry(ANDROID_CONTROL_AE_STATE, value);
+ 
+-	value = ANDROID_CONTROL_AF_MODE_OFF;
+-	resultMetadata->addEntry(ANDROID_CONTROL_AF_MODE, value);
++	uint8_t afMode = ANDROID_CONTROL_AF_MODE_OFF;
++	if (capabilities_.afAvailable() &&
++	    settings.getEntry(ANDROID_CONTROL_AF_MODE, &entry))
++		afMode = *entry.data.u8;
++	resultMetadata->addEntry(ANDROID_CONTROL_AF_MODE, afMode);
+ 
++	const auto &afState = metadata.get(controls::AfState);
++	const auto &afPauseState = metadata.get(controls::AfPauseState);
++	bool afScanning = afState && *afState == controls::AfStateScanning;
+ 	value = ANDROID_CONTROL_AF_STATE_INACTIVE;
++	if (afState && afMode == ANDROID_CONTROL_AF_MODE_AUTO) {
++		switch (*afState) {
++		case controls::AfStateScanning:
++			value = ANDROID_CONTROL_AF_STATE_ACTIVE_SCAN;
++			break;
++		case controls::AfStateFocused:
++			value = ANDROID_CONTROL_AF_STATE_FOCUSED_LOCKED;
++			break;
++		case controls::AfStateFailed:
++			value = ANDROID_CONTROL_AF_STATE_NOT_FOCUSED_LOCKED;
++			break;
++		default:
++			break;
++		}
++	} else if (afState && (afMode == ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO ||
++			       afMode == ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE)) {
++		bool paused = afPauseState &&
++			      *afPauseState == controls::AfPauseStatePaused;
++
++		switch (*afState) {
++		case controls::AfStateScanning:
++			value = ANDROID_CONTROL_AF_STATE_PASSIVE_SCAN;
++			break;
++		case controls::AfStateFocused:
++			value = paused ? ANDROID_CONTROL_AF_STATE_FOCUSED_LOCKED
++				       : ANDROID_CONTROL_AF_STATE_PASSIVE_FOCUSED;
++			break;
++		case controls::AfStateFailed:
++			value = paused ? ANDROID_CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
++				       : ANDROID_CONTROL_AF_STATE_PASSIVE_UNFOCUSED;
++			break;
++		default:
++			value = paused ? ANDROID_CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
++				       : ANDROID_CONTROL_AF_STATE_INACTIVE;
++			break;
++		}
++	}
+ 	resultMetadata->addEntry(ANDROID_CONTROL_AF_STATE, value);
+ 
+-	value = ANDROID_CONTROL_AF_TRIGGER_IDLE;
++	found = settings.getEntry(ANDROID_CONTROL_AF_TRIGGER, &entry);
++	value = found ? *entry.data.u8
++		      : (uint8_t)ANDROID_CONTROL_AF_TRIGGER_IDLE;
+ 	resultMetadata->addEntry(ANDROID_CONTROL_AF_TRIGGER, value);
+ 
+ 	value = ANDROID_CONTROL_AWB_MODE_AUTO;
+@@ -1673,7 +1761,8 @@ CameraDevice::getResultMetadata(const Camera3RequestDescriptor &descriptor) cons
+ 	float focal_length = 1.0;
+ 	resultMetadata->addEntry(ANDROID_LENS_FOCAL_LENGTH, focal_length);
+ 
+-	value = ANDROID_LENS_STATE_STATIONARY;
++	value = afScanning ? ANDROID_LENS_STATE_MOVING
++			   : ANDROID_LENS_STATE_STATIONARY;
+ 	resultMetadata->addEntry(ANDROID_LENS_STATE, value);
+ 
+ 	value = ANDROID_LENS_OPTICAL_STABILIZATION_MODE_OFF;

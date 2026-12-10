@@ -1,0 +1,58 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] pipeline: simple: Complete requests waiting for metadata on stop
+
+A request whose buffers have all completed can still wait for software
+ISP metadata, which never arrives once the pipeline stops; the request
+stays queued and PipelineHandler::stop() asserts. Cancel the remaining
+requests when stopping.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index e8d1e31..f5b0264 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -209,6 +209,7 @@ public:
+ 	void clear();
+ 
+ 	SimpleFrameInfo *find(uint32_t frame);
++	std::vector<Request *> requests() const;
+ 
+ private:
+ 	std::map<uint32_t, SimpleFrameInfo> frameInfo_;
+@@ -231,6 +232,16 @@ void SimpleFrames::clear()
+ 	frameInfo_.clear();
+ }
+ 
++std::vector<Request *> SimpleFrames::requests() const
++{
++	std::vector<Request *> requests;
++
++	for (const auto &[frame, info] : frameInfo_)
++		requests.push_back(info.request);
++
++	return requests;
++}
++
+ SimpleFrameInfo *SimpleFrames::find(uint32_t frame)
+ {
+ 	auto info = frameInfo_.find(frame);
+@@ -1775,7 +1786,17 @@ void SimplePipelineHandler::stopDevice(Camera *camera)
+ 
+ 	video->bufferReady.disconnect(data, &SimpleCameraData::imageBufferReady);
+ 
++	/*
++	 * Requests whose buffers have all been returned may still be waiting
++	 * for metadata from the software ISP, which won't come after stopping.
++	 * Cancel them, in sequence order, together with any request that
++	 * still has buffers pending.
++	 */
++	std::vector<Request *> pending = data->frameInfo_.requests();
+ 	data->frameInfo_.clear();
++	for (Request *request : pending)
++		cancelRequest(request);
++
+ 	data->clearIncompleteRequests();
+ 	data->conversionBuffers_.clear();
+ 

@@ -104,7 +104,21 @@ PRODUCT_PACKAGES += \
     com.android.hardware.gatekeeper.nonsecure \
     android.hardware.security.keymint-service.nonsecure
 
-# Camera: bring-up tools for the mainline camera subsystem (CAMSS)
+# Camera: libcamera (simple pipeline on CAMSS, software ISP) as a camera3
+# HAL module (ml/camera) behind LineageOS's AIDL legacy-HAL provider
+PRODUCT_PACKAGES += \
+    android.hardware.camera.provider-service.lineage \
+    camera.libcamera.ml
+
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.hardware.camera=libcamera
+
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.camera.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.xml \
+    frameworks/native/data/etc/android.hardware.camera.flash-autofocus.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.flash-autofocus.xml \
+    frameworks/native/data/etc/android.hardware.camera.front.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.front.xml
+
+# Bring-up tools for the mainline camera subsystem
 PRODUCT_PACKAGES_DEBUG += \
     media-ctl \
     v4l2-ctl

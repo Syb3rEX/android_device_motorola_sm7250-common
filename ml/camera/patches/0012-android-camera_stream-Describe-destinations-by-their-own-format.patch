@@ -1,0 +1,36 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: camera_stream: Describe destinations by their own format
+
+Post-processed destination buffers were wrapped with the source stream's
+format and size. A stream scaled from a larger source has its own size,
+and a JPEG destination is a byte buffer, so describe each destination by
+its Android stream format (R8 for JPEG) and size.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/camera_stream.cpp b/src/android/camera_stream.cpp
+index 7da01dc..c2b84fd 100644
+--- a/src/android/camera_stream.cpp
++++ b/src/android/camera_stream.cpp
+@@ -182,9 +182,18 @@ int CameraStream::process(Camera3RequestDescriptor::StreamBuffer *streamBuffer)
+ 		streamBuffer->fence.reset();
+ 	}
+ 
+-	const StreamConfiguration &output = configuration();
++	/*
++	 * Describe the destination by its own format and size: a stream
++	 * produced from a larger source has neither the source's size nor,
++	 * for JPEG (a byte buffer), its format.
++	 */
++	const Size size{ camera3Stream_->width, camera3Stream_->height };
++	const PixelFormat format =
++		camera3Stream_->format == HAL_PIXEL_FORMAT_BLOB
++			? formats::R8
++			: cameraDevice_->capabilities()->toPixelFormat(camera3Stream_->format);
+ 	streamBuffer->dstBuffer = std::make_unique<CameraBuffer>(
+-		*streamBuffer->camera3Buffer, output.pixelFormat, output.size,
++		*streamBuffer->camera3Buffer, format, size,
+ 		PROT_READ | PROT_WRITE);
+ 	if (!streamBuffer->dstBuffer->isValid()) {
+ 		LOG(HAL, Error) << "Failed to create destination buffer";

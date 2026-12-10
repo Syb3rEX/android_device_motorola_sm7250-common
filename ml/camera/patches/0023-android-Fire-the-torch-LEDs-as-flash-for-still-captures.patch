@@ -1,0 +1,264 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: Fire the torch LEDs as flash for still captures
+
+Cameras with torch LEDs report the auto and always flash AE modes. The
+LEDs light for the precapture sequence, reported as PRECAPTURE until auto
+exposure had time to adapt, and for the still capture, and go off once
+the still has completed or if none follows. The torch flash mode keeps
+them on. Low light, for the auto flash mode, is judged from the gain.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/camera_capabilities.cpp b/src/android/camera_capabilities.cpp
+index 737ab28..b40b522 100644
+--- a/src/android/camera_capabilities.cpp
++++ b/src/android/camera_capabilities.cpp
+@@ -951,6 +951,10 @@ int CameraCapabilities::initializeStaticMetadata()
+ 	std::vector<uint8_t> aeAvailableModes = {
+ 		ANDROID_CONTROL_AE_MODE_ON,
+ 	};
++	if (flash_) {
++		aeAvailableModes.push_back(ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH);
++		aeAvailableModes.push_back(ANDROID_CONTROL_AE_MODE_ON_ALWAYS_FLASH);
++	}
+ 	staticMetadata_->addEntry(ANDROID_CONTROL_AE_AVAILABLE_MODES,
+ 				  aeAvailableModes);
+ 
+diff --git a/src/android/camera_device.cpp b/src/android/camera_device.cpp
+index 4c09ba1..b588bfd 100644
+--- a/src/android/camera_device.cpp
++++ b/src/android/camera_device.cpp
+@@ -279,6 +279,114 @@ CameraDevice::CameraDevice(unsigned int id, std::shared_ptr<Camera> camera)
+ 
+ CameraDevice::~CameraDevice() = default;
+ 
++/*
++ * The flash is driven through the torch LEDs: it lights for the precapture
++ * sequence, so that auto exposure adapts to it, and for the still capture,
++ * and goes off once the still has completed. The torch flash mode keeps it
++ * on as long as requests ask for it.
++ */
++static constexpr unsigned int kPrecaptureFrames = 15;
++static constexpr unsigned int kPrecaptureHoldFrames = 90;
++static constexpr double kLowLightGain = 4.0;
++
++void CameraDevice::setFlashLocked(bool on)
++{
++	if (on == flashOn_)
++		return;
++
++	if (setTorchMode(on) == 0)
++		flashOn_ = on;
++}
++
++void CameraDevice::updateFlash(Camera3RequestDescriptor *descriptor)
++{
++	if (!hasTorch())
++		return;
++
++	const CameraMetadata &settings = descriptor->settings_;
++	camera_metadata_ro_entry_t entry;
++
++	uint8_t aeMode = ANDROID_CONTROL_AE_MODE_ON;
++	if (settings.getEntry(ANDROID_CONTROL_AE_MODE, &entry))
++		aeMode = *entry.data.u8;
++	uint8_t flashMode = ANDROID_FLASH_MODE_OFF;
++	if (settings.getEntry(ANDROID_FLASH_MODE, &entry))
++		flashMode = *entry.data.u8;
++	uint8_t trigger = ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_IDLE;
++	if (settings.getEntry(ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER, &entry))
++		trigger = *entry.data.u8;
++	uint8_t intent = ANDROID_CONTROL_CAPTURE_INTENT_PREVIEW;
++	if (settings.getEntry(ANDROID_CONTROL_CAPTURE_INTENT, &entry))
++		intent = *entry.data.u8;
++
++	MutexLocker locker(flashMutex_);
++
++	bool wantFlash = aeMode == ANDROID_CONTROL_AE_MODE_ON_ALWAYS_FLASH ||
++			 (aeMode == ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH && lowLight_);
++
++	if (trigger == ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_START && wantFlash) {
++		precaptureFlash_ = true;
++		precaptureFrames_ = kPrecaptureFrames;
++		precaptureHoldFrames_ = 0;
++	} else if (trigger == ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_CANCEL) {
++		precaptureFlash_ = false;
++		precaptureFrames_ = 0;
++	}
++
++	descriptor->flashForStill_ =
++		intent == ANDROID_CONTROL_CAPTURE_INTENT_STILL_CAPTURE &&
++		(wantFlash || precaptureFlash_);
++	torchRequested_ = flashMode == ANDROID_FLASH_MODE_TORCH;
++
++	setFlashLocked(torchRequested_ || precaptureFlash_ ||
++		       descriptor->flashForStill_);
++	descriptor->flashLit_ = flashOn_;
++
++	uint8_t aeState = ANDROID_CONTROL_AE_STATE_CONVERGED;
++	if (precaptureFrames_)
++		aeState = ANDROID_CONTROL_AE_STATE_PRECAPTURE;
++	else if (aeMode == ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH && lowLight_ &&
++		 !precaptureFlash_)
++		aeState = ANDROID_CONTROL_AE_STATE_FLASH_REQUIRED;
++	descriptor->aeState_ = aeState;
++}
++
++void CameraDevice::completeFlash(Camera3RequestDescriptor *descriptor,
++				 const ControlList &metadata)
++{
++	if (!hasTorch())
++		return;
++
++	MutexLocker locker(flashMutex_);
++
++	/* Judge the light without the flash, from the auto exposure gain */
++	const auto &gain = metadata.get(controls::AnalogueGain);
++	if (gain && !flashOn_)
++		lowLight_ = *gain >= kLowLightGain;
++
++	/* Report the sequence done once exposure had time to adapt */
++	if (descriptor->aeState_ == ANDROID_CONTROL_AE_STATE_PRECAPTURE) {
++		if (precaptureFrames_)
++			precaptureFrames_--;
++		descriptor->aeState_ = precaptureFrames_
++				     ? ANDROID_CONTROL_AE_STATE_PRECAPTURE
++				     : ANDROID_CONTROL_AE_STATE_CONVERGED;
++	}
++
++	/*
++	 * Turn the flash off after the still, or if no still follows the
++	 * precapture sequence in time.
++	 */
++	if (descriptor->flashForStill_ ||
++	    (precaptureFlash_ && !precaptureFrames_ &&
++	     ++precaptureHoldFrames_ > kPrecaptureHoldFrames)) {
++		precaptureFlash_ = false;
++		precaptureFrames_ = 0;
++		precaptureHoldFrames_ = 0;
++		setFlashLocked(torchRequested_);
++	}
++}
++
+ std::unique_ptr<CameraDevice> CameraDevice::create(unsigned int id,
+ 						   std::shared_ptr<Camera> cam)
+ {
+@@ -475,6 +583,14 @@ void CameraDevice::stop()
+ 
+ 	camera_->stop();
+ 
++	if (hasTorch()) {
++		MutexLocker flashLock(flashMutex_);
++		precaptureFlash_ = false;
++		precaptureFrames_ = 0;
++		torchRequested_ = false;
++		setFlashLocked(false);
++	}
++
+ 	{
+ 		MutexLocker descriptorsLock(descriptorsMutex_);
+ 		descriptors_ = {};
+@@ -1044,6 +1160,8 @@ int CameraDevice::processControls(Camera3RequestDescriptor *descriptor)
+ 		controls.set(controls::draft::TestPatternMode, testPatternMode);
+ 	}
+ 
++	updateFlash(descriptor);
++
+ 	return 0;
+ }
+ 
+@@ -1388,6 +1506,8 @@ void CameraDevice::requestComplete(Request *request)
+ 	 * Notify if the metadata generation has failed, but continue processing
+ 	 * buffers and return an empty metadata pack.
+ 	 */
++	completeFlash(descriptor, request->metadata());
++
+ 	descriptor->resultMetadata_ = getResultMetadata(*descriptor);
+ 	if (!descriptor->resultMetadata_) {
+ 		notifyError(descriptor->frameNumber_, nullptr, CAMERA3_MSG_ERROR_RESULT);
+@@ -1658,7 +1778,8 @@ CameraDevice::getResultMetadata(const Camera3RequestDescriptor &descriptor) cons
+ 	value = ANDROID_CONTROL_AE_LOCK_OFF;
+ 	resultMetadata->addEntry(ANDROID_CONTROL_AE_LOCK, value);
+ 
+-	value = ANDROID_CONTROL_AE_MODE_ON;
++	found = settings.getEntry(ANDROID_CONTROL_AE_MODE, &entry);
++	value = found ? *entry.data.u8 : (uint8_t)ANDROID_CONTROL_AE_MODE_ON;
+ 	resultMetadata->addEntry(ANDROID_CONTROL_AE_MODE, value);
+ 
+ 	if (settings.getEntry(ANDROID_CONTROL_AE_TARGET_FPS_RANGE, &entry))
+@@ -1675,7 +1796,8 @@ CameraDevice::getResultMetadata(const Camera3RequestDescriptor &descriptor) cons
+ 			(uint8_t)ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_IDLE;
+ 	resultMetadata->addEntry(ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER, value);
+ 
+-	value = ANDROID_CONTROL_AE_STATE_CONVERGED;
++	value = descriptor.aeState_ ? descriptor.aeState_
++				    : (uint8_t)ANDROID_CONTROL_AE_STATE_CONVERGED;
+ 	resultMetadata->addEntry(ANDROID_CONTROL_AE_STATE, value);
+ 
+ 	uint8_t afMode = ANDROID_CONTROL_AF_MODE_OFF;
+@@ -1756,10 +1878,15 @@ CameraDevice::getResultMetadata(const Camera3RequestDescriptor &descriptor) cons
+ 	value = ANDROID_CONTROL_VIDEO_STABILIZATION_MODE_OFF;
+ 	resultMetadata->addEntry(ANDROID_CONTROL_VIDEO_STABILIZATION_MODE, value);
+ 
+-	value = ANDROID_FLASH_MODE_OFF;
++	found = settings.getEntry(ANDROID_FLASH_MODE, &entry);
++	value = found ? *entry.data.u8 : (uint8_t)ANDROID_FLASH_MODE_OFF;
+ 	resultMetadata->addEntry(ANDROID_FLASH_MODE, value);
+ 
+-	value = ANDROID_FLASH_STATE_UNAVAILABLE;
++	if (!hasTorch())
++		value = ANDROID_FLASH_STATE_UNAVAILABLE;
++	else
++		value = descriptor.flashLit_ ? ANDROID_FLASH_STATE_FIRED
++					     : ANDROID_FLASH_STATE_READY;
+ 	resultMetadata->addEntry(ANDROID_FLASH_STATE, value);
+ 
+ 	if (settings.getEntry(ANDROID_LENS_APERTURE, &entry))
+diff --git a/src/android/camera_device.h b/src/android/camera_device.h
+index 93fbd6b..77b7529 100644
+--- a/src/android/camera_device.h
++++ b/src/android/camera_device.h
+@@ -47,6 +47,9 @@ public:
+ 	int open(const hw_module_t *hardwareModule);
+ 	void close();
+ 	int setTorchMode(bool enabled);
++	void updateFlash(Camera3RequestDescriptor *descriptor);
++	void completeFlash(Camera3RequestDescriptor *descriptor,
++			   const libcamera::ControlList &metadata);
+ 	bool hasTorch() const { return !torchLeds_.empty(); }
+ 	void flush();
+ 
+@@ -126,6 +129,16 @@ private:
+ 
+ 	std::string maker_;
+ 	std::vector<std::string> torchLeds_;
++
++	/* Flash for still captures, driven through the torch LEDs */
++	void setFlashLocked(bool on);
++	libcamera::Mutex flashMutex_;
++	bool flashOn_ = false;
++	bool torchRequested_ = false;
++	bool precaptureFlash_ = false;
++	unsigned int precaptureFrames_ = 0;
++	unsigned int precaptureHoldFrames_ = 0;
++	bool lowLight_ = false;
+ 	std::string model_;
+ 
+ 	int facing_;
+diff --git a/src/android/camera_request.h b/src/android/camera_request.h
+index 5b47918..2a57ab7 100644
+--- a/src/android/camera_request.h
++++ b/src/android/camera_request.h
+@@ -79,6 +79,11 @@ public:
+ 	bool complete_ = false;
+ 	Status status_ = Status::Success;
+ 
++	/* Flash state when the request was queued, see CameraDevice::updateFlash() */
++	bool flashLit_ = false;
++	bool flashForStill_ = false;
++	uint8_t aeState_ = 0;
++
+ private:
+ 	LIBCAMERA_DISABLE_COPY(Camera3RequestDescriptor)
+ };

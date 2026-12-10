@@ -1,0 +1,25 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] pipeline: simple: Fill an unset bufferCount without adjusting
+
+validate() reports Adjusted when it replaces a bufferCount of 0 with the
+default, while an unspecified colour space is filled in silently. The
+Android HAL leaves bufferCount unset and rejects adjusted configurations,
+so no stream configuration could succeed.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 35e0664..e8d1e31 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -1419,7 +1419,8 @@ CameraConfiguration::Status SimpleCameraConfiguration::validate()
+ 		else if (bufferCount > kNumBuffersMax)
+ 			cfg.bufferCount = kNumBuffersMax;
+ 
+-		if (cfg.bufferCount != bufferCount) {
++		/* Filling in an unspecified buffer count is not an adjustment */
++		if (bufferCount && cfg.bufferCount != bufferCount) {
+ 			LOG(SimplePipeline, Debug)
+ 				<< "Adjusting bufferCount from " << bufferCount
+ 				<< " to " << cfg.bufferCount;

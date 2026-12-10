@@ -1,0 +1,79 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] software_isp: Refuse frames while stopped
+
+Work posted to the stopped worker thread stays queued and runs on the
+next start, with its buffers freed in between. Refuse frames while the
+worker is stopped; the simple pipeline cancels their outputs and
+recycles the input.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index f5b0264..3a59651 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -41,6 +41,7 @@
+ #include "libcamera/internal/delayed_controls.h"
+ #include "libcamera/internal/device_enumerator.h"
+ #include "libcamera/internal/formats.h"
++#include "libcamera/internal/framebuffer.h"
+ #include "libcamera/internal/global_configuration.h"
+ #include "libcamera/internal/media_device.h"
+ #include "libcamera/internal/pipeline_handler.h"
+@@ -969,16 +970,30 @@ void SimpleCameraData::imageBufferReady(FrameBuffer *buffer)
+ 			return;
+ 		}
+ 
+-		if (converter_)
++		if (converter_) {
+ 			converter_->queueBuffers(buffer, conversionQueue_.front().outputs);
+-		else
++		} else {
+ 			/*
+ 			 * request->sequence() cannot be retrieved from `buffer' inside
+ 			 * queueBuffers because unique_ptr's make buffer->request() invalid
+ 			 * already here.
+ 			 */
+-			swIsp_->queueBuffers(request->sequence(), buffer,
+-					     conversionQueue_.front().outputs);
++			int ret = swIsp_->queueBuffers(request->sequence(), buffer,
++						       conversionQueue_.front().outputs);
++			if (ret < 0) {
++				/* Not processed: cancel the outputs, recycle the input */
++				const RequestOutputs &outputs = conversionQueue_.front();
++				for (auto &[stream, buf] : outputs.outputs) {
++					buf->_d()->cancel();
++					pipe->completeBuffer(outputs.request, buf);
++				}
++				SimpleFrameInfo *info = frameInfo_.find(outputs.request->sequence());
++				if (info)
++					info->metadataRequired = false;
++				tryCompleteRequest(outputs.request);
++				video_->queueBuffer(buffer);
++			}
++		}
+ 
+ 		conversionQueue_.pop();
+ 		return;
+diff --git a/src/libcamera/software_isp/software_isp.cpp b/src/libcamera/software_isp/software_isp.cpp
+index 627625b..e0b2d33 100644
+--- a/src/libcamera/software_isp/software_isp.cpp
++++ b/src/libcamera/software_isp/software_isp.cpp
+@@ -363,6 +363,16 @@ int SoftwareIsp::queueBuffers(uint32_t frame, FrameBuffer *input,
+ 			return -EINVAL;
+ 	}
+ 
++	/*
++	 * Work posted to a stopped worker would stay queued and run on the
++	 * next start, with buffers freed in the meantime.
++	 */
++	if (!ispWorkerThread_.isRunning()) {
++		LOG(SoftwareIsp, Warning)
++			<< "Frame " << frame << " queued while stopped, dropping it";
++		return -EBUSY;
++	}
++
+ 	queuedInputBuffers_.push_back(input);
+ 
+ 	for (const auto &[stream, buffer] : outputs) {

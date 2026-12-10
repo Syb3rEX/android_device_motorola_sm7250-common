@@ -1,0 +1,35 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] pipeline: simple: Cancel the outputs of failed captures
+
+When a capture buffer fails or is cancelled while a converter or the
+software ISP is in use, the request is completed with its output buffers
+unwritten but not cancelled. The request then reports success without a
+sensor timestamp; the Android HAL forwards a zero-timestamp shutter that
+the framework ignores, and stopping the camera times out waiting for
+those requests. Cancel the outputs, as the software ISP error path does.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 7af47f9..38a4ad1 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -925,9 +925,16 @@ void SimpleCameraData::imageBufferReady(FrameBuffer *buffer)
+ 		if (conversionQueue_.empty())
+ 			return;
+ 
++		/*
++		 * The outputs were never written, so cancel them: completing
++		 * them as they are would report a successful request without
++		 * a sensor timestamp.
++		 */
+ 		const RequestOutputs &outputs = conversionQueue_.front();
+-		for (auto &[stream, buf] : outputs.outputs)
++		for (auto &[stream, buf] : outputs.outputs) {
++			buf->_d()->cancel();
+ 			pipe->completeBuffer(outputs.request, buf);
++		}
+ 		SimpleFrameInfo *info = frameInfo_.find(outputs.request->sequence());
+ 		if (info)
+ 			info->metadataRequired = false;

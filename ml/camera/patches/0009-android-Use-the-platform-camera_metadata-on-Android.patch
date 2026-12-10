@@ -1,0 +1,41 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: Use the platform camera_metadata on Android
+
+The bundled camera_metadata.c fails to validate the request metadata the
+Android 17 camera service sends (newer tag sections) and the HAL aborts
+on the first capture request. On Android, link against the platform's
+libcamera_metadata.so instead.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/meson.build b/src/android/meson.build
+index 163d845..feea439 100644
+--- a/src/android/meson.build
++++ b/src/android/meson.build
+@@ -45,10 +45,21 @@ android_camera_metadata_sources = files([
+     'metadata/camera_metadata.c',
+ ])
+ 
+-android_camera_metadata = static_library('camera_metadata',
+-                                         android_camera_metadata_sources,
+-                                         c_args : '-Wno-shadow',
+-                                         include_directories : android_includes)
++if get_option('android_platform') == 'generic' and host_machine.system() == 'android'
++    # Link against the platform's libcamera_metadata.so, which knows the
++    # metadata layout the running camera service sends. The bundled copy is
++    # built only as the link-time stand-in and is not installed.
++    android_camera_metadata = shared_library('camera_metadata',
++                                             android_camera_metadata_sources,
++                                             c_args : '-Wno-shadow',
++                                             include_directories : android_includes,
++                                             install : false)
++else
++    android_camera_metadata = static_library('camera_metadata',
++                                             android_camera_metadata_sources,
++                                             c_args : '-Wno-shadow',
++                                             include_directories : android_includes)
++endif
+ 
+ libcamera_hal = shared_library('libcamera-hal',
+                                android_hal_sources,

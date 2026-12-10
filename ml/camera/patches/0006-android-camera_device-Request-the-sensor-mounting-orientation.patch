@@ -1,0 +1,44 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: camera_device: Request the sensor mounting orientation
+
+The configuration orientation defaults to Rotate0. On a sensor mounted
+at 90 or 270 degrees the pipeline can only flip, so validate() adjusts
+the orientation and the HAL rejects every stream configuration. Android
+rotates in the application from the reported sensor orientation; ask for
+the image as the sensor is mounted.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/camera_device.cpp b/src/android/camera_device.cpp
+index 74981af..85dd61f 100644
+--- a/src/android/camera_device.cpp
++++ b/src/android/camera_device.cpp
+@@ -23,6 +23,7 @@
+ #include <libcamera/fence.h>
+ #include <libcamera/formats.h>
+ #include <libcamera/geometry.h>
++#include <libcamera/orientation.h>
+ #include <libcamera/property_ids.h>
+ 
+ #include "system/graphics.h"
+@@ -728,6 +729,19 @@ int CameraDevice::configureStreams(camera3_stream_configuration_t *stream_list)
+ 		}
+ 	}
+ 
++	/*
++	 * Android applications rotate the image themselves, using the sensor
++	 * orientation reported in the static metadata. Request the image as
++	 * the sensor is mounted, so that the pipeline isn't asked for a
++	 * rotation it can't perform and the configuration isn't adjusted.
++	 */
++	const auto &rotation = camera_->properties().get(properties::Rotation);
++	if (rotation) {
++		std::optional<Orientation> mount = orientationFromRotation(*rotation);
++		if (mount)
++			config->orientation = *mount;
++	}
++
+ 	switch (config->validate()) {
+ 	case CameraConfiguration::Valid:
+ 		break;

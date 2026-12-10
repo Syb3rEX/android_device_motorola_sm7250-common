@@ -1,0 +1,97 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: Produce streams of different aspect ratios
+
+When no requested stream covers the others, such as a 4:3 preview with
+16:9 video, produce a covering stream into internal buffers and scale
+every stream from it; the YUV post-processor crops to the destination
+aspect ratio so images are not stretched.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/camera_device.cpp b/src/android/camera_device.cpp
+index 81c722e..3e891ef 100644
+--- a/src/android/camera_device.cpp
++++ b/src/android/camera_device.cpp
+@@ -754,6 +754,38 @@ int CameraDevice::configureStreams(camera3_stream_configuration_t *stream_list)
+ 			LOG(HAL, Info) << "Producing " << merged[0].streams.size()
+ 				       << " streams from " << merged[0].config.toString();
+ 
++			streamConfigs = std::move(merged);
++		} else if (!jpegStream) {
++			/*
++			 * No requested stream covers the others (different
++			 * aspect ratios, such as a 4:3 preview with 16:9
++			 * video): produce one that does, into internal
++			 * buffers, and scale every stream from it.
++			 */
++			std::vector<Camera3StreamConfig> merged(1);
++			Size cover;
++
++			for (const Camera3StreamConfig &c : streamConfigs)
++				cover.expandTo(c.config.size);
++
++			merged[0].config.size = cover;
++			merged[0].config.pixelFormat = formats::NV12;
++
++			for (Camera3StreamConfig &c : streamConfigs) {
++				for (auto &s : c.streams) {
++					CameraStream::Type type = merged[0].streams.empty()
++						? CameraStream::Type::Internal
++						: CameraStream::Type::Mapped;
++
++					s.stream->usage |= GRALLOC_USAGE_SW_WRITE_OFTEN;
++					merged[0].streams.push_back({ s.stream, type });
++				}
++			}
++
++			LOG(HAL, Info) << "Producing " << merged[0].streams.size()
++				       << " streams from internal "
++				       << merged[0].config.toString();
++
+ 			streamConfigs = std::move(merged);
+ 		}
+ 	}
+diff --git a/src/android/yuv/post_processor_yuv.cpp b/src/android/yuv/post_processor_yuv.cpp
+index 6581e4d..09738d4 100644
+--- a/src/android/yuv/post_processor_yuv.cpp
++++ b/src/android/yuv/post_processor_yuv.cpp
+@@ -72,11 +72,33 @@ void PostProcessorYuv::process(Camera3RequestDescriptor::StreamBuffer *streamBuf
+ 		dstStride[i] = destination->stride(i) ? destination->stride(i)
+ 						      : destinationStride_[i];
+ 
+-	int ret = libyuv::NV12Scale(sourceMapped.planes()[0].data(),
+-				    sourceStride_[0],
+-				    sourceMapped.planes()[1].data(),
+-				    sourceStride_[1],
+-				    sourceSize_.width, sourceSize_.height,
++	/*
++	 * The source may be shared by streams of other aspect ratios: crop it
++	 * to the destination's, centred, so the image isn't stretched.
++	 */
++	unsigned int cropWidth = sourceSize_.width;
++	unsigned int cropHeight = sourceSize_.height;
++	const uint64_t srcRatio = static_cast<uint64_t>(sourceSize_.width) *
++				  destinationSize_.height;
++	const uint64_t dstRatio = static_cast<uint64_t>(sourceSize_.height) *
++				  destinationSize_.width;
++	if (srcRatio > dstRatio)
++		cropWidth = dstRatio / destinationSize_.height;
++	else if (srcRatio < dstRatio)
++		cropHeight = srcRatio / destinationSize_.width;
++	cropWidth &= ~1U;
++	cropHeight &= ~1U;
++	const unsigned int cropX = ((sourceSize_.width - cropWidth) / 2) & ~1U;
++	const unsigned int cropY = ((sourceSize_.height - cropHeight) / 2) & ~1U;
++
++	const uint8_t *srcY = sourceMapped.planes()[0].data() +
++			      cropY * sourceStride_[0] + cropX;
++	const uint8_t *srcUV = sourceMapped.planes()[1].data() +
++			       cropY / 2 * sourceStride_[1] + cropX;
++
++	int ret = libyuv::NV12Scale(srcY, sourceStride_[0],
++				    srcUV, sourceStride_[1],
++				    cropWidth, cropHeight,
+ 				    destination->plane(0).data(),
+ 				    dstStride[0],
+ 				    destination->plane(1).data(),

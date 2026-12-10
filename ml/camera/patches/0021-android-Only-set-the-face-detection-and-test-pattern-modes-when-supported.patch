@@ -1,0 +1,45 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: Only set the face detection and test pattern modes when supported
+
+The framework sends both modes to every camera, and setting a control the
+camera lacks logs an error for each request carrying it.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/camera_device.cpp b/src/android/camera_device.cpp
+index c3c0cb0..4c09ba1 100644
+--- a/src/android/camera_device.cpp
++++ b/src/android/camera_device.cpp
+@@ -942,6 +942,7 @@ int CameraDevice::processControls(Camera3RequestDescriptor *descriptor)
+ 
+ 	/* Translate the Android request settings to libcamera controls. */
+ 	ControlList &controls = descriptor->request_->controls();
++	const ControlInfoMap &controlsInfo = camera_->controls();
+ 	camera_metadata_ro_entry_t entry;
+ 	if (settings.getEntry(ANDROID_SCALER_CROP_REGION, &entry)) {
+ 		const int32_t *data = entry.data.i32;
+@@ -951,7 +952,12 @@ int CameraDevice::processControls(Camera3RequestDescriptor *descriptor)
+ 		controls.set(controls::ScalerCrop, cropRegion);
+ 	}
+ 
+-	if (settings.getEntry(ANDROID_STATISTICS_FACE_DETECT_MODE, &entry)) {
++	/*
++	 * The framework sends the face detection and test pattern modes even
++	 * to cameras without these controls; only pass them on when supported.
++	 */
++	if (controlsInfo.count(&controls::draft::FaceDetectMode) &&
++	    settings.getEntry(ANDROID_STATISTICS_FACE_DETECT_MODE, &entry)) {
+ 		const uint8_t *data = entry.data.u8;
+ 		controls.set(controls::draft::FaceDetectMode, data[0]);
+ 	}
+@@ -999,7 +1005,8 @@ int CameraDevice::processControls(Camera3RequestDescriptor *descriptor)
+ 		}
+ 	}
+ 
+-	if (settings.getEntry(ANDROID_SENSOR_TEST_PATTERN_MODE, &entry)) {
++	if (controlsInfo.count(&controls::draft::TestPatternMode) &&
++	    settings.getEntry(ANDROID_SENSOR_TEST_PATTERN_MODE, &entry)) {
+ 		const int32_t data = *entry.data.i32;
+ 		int32_t testPatternMode = controls::draft::TestPatternModeOff;
+ 		switch (data) {

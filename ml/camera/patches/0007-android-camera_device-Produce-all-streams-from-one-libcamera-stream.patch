@@ -1,0 +1,86 @@
+From: Andrew Hexen <SyberHexen@gmail.com>
+Subject: [PATCH] android: camera_device: Produce all streams from one libcamera stream
+
+The software ISP produces a single processed stream, so the simple
+pipeline rejects every Android configuration with more than one stream
+size. Produce them all from the largest stream (the JPEG source when it
+is the largest), scaling the others with the YUV post-processor, and let
+an internal stream be the source of mapped streams.
+
+Signed-off-by: Andrew Hexen <SyberHexen@gmail.com>
+Assisted-by: LLM
+---
+diff --git a/src/android/camera_device.cpp b/src/android/camera_device.cpp
+index 85dd61f..81c722e 100644
+--- a/src/android/camera_device.cpp
++++ b/src/android/camera_device.cpp
+@@ -705,6 +705,59 @@ int CameraDevice::configureStreams(camera3_stream_configuration_t *stream_list)
+ 		streamConfigs[index].streams.push_back({ jpegStream, type });
+ 	}
+ 
++	/*
++	 * Pipelines with the software ISP produce a single processed stream.
++	 * Produce all the requested streams from one libcamera stream large
++	 * enough for each of them: the one the JPEG stream is encoded from if
++	 * possible, the others are scaled down by the YUV post-processor.
++	 */
++	if (streamConfigs.size() > 1) {
++		auto covers = [&](const Camera3StreamConfig &base) {
++			return std::all_of(streamConfigs.begin(), streamConfigs.end(),
++					   [&](const Camera3StreamConfig &other) {
++						   return base.config.size.width >= other.config.size.width &&
++							  base.config.size.height >= other.config.size.height;
++					   });
++		};
++		auto hasJpeg = [&](const Camera3StreamConfig &config) {
++			return std::any_of(config.streams.begin(), config.streams.end(),
++					   [&](const Camera3StreamConfig::Camera3Stream &s) {
++						   return s.stream == jpegStream;
++					   });
++		};
++
++		auto base = std::find_if(streamConfigs.begin(), streamConfigs.end(),
++					 [&](const Camera3StreamConfig &c) {
++						 return hasJpeg(c) && covers(c);
++					 });
++		if (base == streamConfigs.end())
++			base = std::find_if(streamConfigs.begin(), streamConfigs.end(),
++					    [&](const Camera3StreamConfig &c) {
++						    return !hasJpeg(c) && covers(c);
++					    });
++
++		if (base != streamConfigs.end()) {
++			std::vector<Camera3StreamConfig> merged(1);
++			merged[0] = std::move(*base);
++			merged[0].streams[0].stream->usage |= GRALLOC_USAGE_SW_READ_OFTEN;
++
++			for (auto it = streamConfigs.begin(); it != streamConfigs.end(); ++it) {
++				if (it == base)
++					continue;
++
++				for (auto &s : it->streams) {
++					s.stream->usage |= GRALLOC_USAGE_SW_WRITE_OFTEN;
++					merged[0].streams.push_back({ s.stream, CameraStream::Type::Mapped });
++				}
++			}
++
++			LOG(HAL, Info) << "Producing " << merged[0].streams.size()
++				       << " streams from " << merged[0].config.toString();
++
++			streamConfigs = std::move(merged);
++		}
++	}
++
+ 	sortCamera3StreamConfigs(streamConfigs, jpegStream);
+ 	for (const auto &streamConfig : streamConfigs) {
+ 		config->addConfiguration(streamConfig.config);
+@@ -724,7 +777,8 @@ int CameraDevice::configureStreams(camera3_stream_configuration_t *stream_list)
+ 			 * be used when constructing the subsequent mapped
+ 			 * streams.
+ 			 */
+-			if (stream.type == CameraStream::Type::Direct)
++			if (stream.type == CameraStream::Type::Direct ||
++			    stream.type == CameraStream::Type::Internal)
+ 				sourceStream = &streams_.back();
+ 		}
+ 	}

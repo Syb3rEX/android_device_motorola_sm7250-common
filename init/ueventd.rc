@@ -168,6 +168,10 @@ firmware_directories /vendor/firmware_mnt/image/
 /dev/adsprpc-smd          0664   system     system
 /dev/adsprpc-smd-secure   0644   system     system
 /dev/fastrpc-adsp         0660   system     system
+
+# CMA heaps: libcamera's software ISP allocates its buffers there
+/dev/dma_heap/reserved    0444   system     system
+/dev/dma_heap/default_cma_region 0444 system  system
 /dev/system_health_monitor 0644  radio      system
 /dev/mdss_rotator         0664   system     system
 

@@ -1,0 +1,102 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// Camera HAL: upstream libcamera v0.8.0 (simple pipeline on CAMSS with the
+// software ISP) and its Android camera3 HAL, built by build-libcamera.sh with
+// the NDK. AOSP's external/libcamera is a ChromeOS snapshot without the
+// software ISP. Module names carry ".ml"; the installed files keep their
+// upstream names, which the libraries are linked and configured against.
+
+cc_defaults {
+    name: "libcamera_ml_defaults",
+    vendor: true,
+    compile_multilib: "64",
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "camera.libcamera.ml",
+    defaults: ["libcamera_ml_defaults"],
+    stem: "camera.libcamera",
+    relative_install_path: "hw",
+    srcs: ["lib64/hw/camera.libcamera.so"],
+    shared_libs: [
+        "libcamera_metadata",
+        "libhardware",
+    ],
+    required: [
+        "camera_hal.yaml.ml",
+        "ipa_softisp.ml",
+        "libc++_shared.ml",
+        "libcamera.ml",
+        "libcamera-base.ml",
+        "softisp_ipa_proxy.ml",
+        "softisp_uncalibrated.yaml.ml",
+    ],
+}
+
+cc_prebuilt_library_shared {
+    name: "libcamera.ml",
+    defaults: ["libcamera_ml_defaults"],
+    stem: "libcamera",
+    srcs: ["lib64/libcamera.so"],
+    shared_libs: [
+        "libEGL",
+        "libGLESv3",
+    ],
+}
+
+cc_prebuilt_library_shared {
+    name: "libcamera-base.ml",
+    defaults: ["libcamera_ml_defaults"],
+    stem: "libcamera-base",
+    srcs: ["lib64/libcamera-base.so"],
+}
+
+// NDK C++ runtime the libcamera objects share
+cc_prebuilt_library_shared {
+    name: "libc++_shared.ml",
+    defaults: ["libcamera_ml_defaults"],
+    stem: "libc++_shared",
+    srcs: ["lib64/libc++_shared.so"],
+}
+
+// Software ISP algorithms. Unsigned, so libcamera runs it isolated through
+// softisp_ipa_proxy.
+cc_prebuilt_library_shared {
+    name: "ipa_softisp.ml",
+    defaults: ["libcamera_ml_defaults"],
+    stem: "ipa_softisp",
+    relative_install_path: "libcamera/ipa",
+    srcs: ["lib64/ipa/ipa_softisp.so"],
+}
+
+cc_prebuilt_binary {
+    name: "softisp_ipa_proxy.ml",
+    defaults: ["libcamera_ml_defaults"],
+    stem: "softisp_ipa_proxy",
+    relative_install_path: "libcamera",
+    srcs: ["bin/softisp_ipa_proxy"],
+}
+
+prebuilt_etc {
+    name: "softisp_uncalibrated.yaml.ml",
+    vendor: true,
+    src: "etc/uncalibrated.yaml",
+    filename: "uncalibrated.yaml",
+    sub_dir: "libcamera/ipa/softisp",
+}
+
+// Location and mounting of the internal cameras for the HAL
+prebuilt_etc {
+    name: "camera_hal.yaml.ml",
+    vendor: true,
+    src: "etc/camera_hal.yaml",
+    filename: "camera_hal.yaml",
+    sub_dir: "libcamera",
+}
